@@ -47,7 +47,8 @@ class BriefingScreen extends StatefulWidget {
   State<BriefingScreen> createState() => _BriefingScreenState();
 }
 
-class _BriefingScreenState extends State<BriefingScreen> {
+class _BriefingScreenState extends State<BriefingScreen>
+    with WidgetsBindingObserver {
   final _scrollController = ScrollController();
 
   StreamSubscription<BriefingUpdate>? _sub;
@@ -57,6 +58,14 @@ class _BriefingScreenState extends State<BriefingScreen> {
   bool _preparing = false;
   String? _error;
 
+  /// Der Text steht ganz da. Ein abgerissenes Briefing hört mitten im Satz
+  /// auf – daraus wird nicht gefragt.
+  bool _complete = false;
+
+  /// Der Fehler war nur eine gekappte Verbindung: beim Zurückkommen in die
+  /// App lohnt sich ein zweiter Anlauf von allein.
+  bool _retryable = false;
+
   /// Die id des gespeicherten Themas – erst nach dem Schreiben gesetzt,
   /// bei [BriefingScreen.resume] von Anfang an.
   String? _topicId;
@@ -64,6 +73,7 @@ class _BriefingScreenState extends State<BriefingScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _topicId = widget.topicId;
     if (_topicId == null) {
       _write();
@@ -84,15 +94,39 @@ class _BriefingScreenState extends State<BriefingScreen> {
     }
     _text = topic.corpus;
     _sources = topic.sources;
+    _complete = topic.corpusComplete;
     _writing = false;
+
+    // Ein abgerissenes Briefing wird nicht stillschweigend als Stoff
+    // genommen – aber auch nicht ungefragt neu geschrieben, das kostet
+    // Kontingent. Der Nutzer entscheidet.
+    if (!_complete) {
+      _error = 'Das Briefing ist beim letzten Mal abgerissen.';
+      return;
+    }
     // Blind heißt: nicht lesen. Also gleich weiter in die Session.
     if (widget.blind) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _startSession());
     }
   }
 
+  /// Zurück im Vordergrund. Was Android beim Einfrieren zerrissen hat, wird
+  /// hier von selbst wieder aufgenommen – der Nutzer soll nicht auf einen
+  /// Fehler zurückkommen, den er nur wegtippen kann.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    if (!_retryable || _writing || _preparing) return;
+    if (_complete) {
+      _startSession();
+    } else {
+      _write();
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _sub?.cancel();
     _scrollController.dispose();
     super.dispose();
@@ -102,6 +136,8 @@ class _BriefingScreenState extends State<BriefingScreen> {
     setState(() {
       _writing = true;
       _error = null;
+      _retryable = false;
+      _complete = false;
       _text = '';
     });
 
@@ -117,13 +153,21 @@ class _BriefingScreenState extends State<BriefingScreen> {
         if (!mounted) return;
         setState(() {
           _error = e.toString();
+          _retryable = e is GeminiException && e.retryable;
           _writing = false;
         });
+        // Was schon da ist, wird gesichert – als unfertig. Ein Briefing
+        // kostet Kontingent und Wartezeit; es soll nicht spurlos weg sein,
+        // bloß weil die Verbindung gekappt wurde.
+        unawaited(_persist(complete: false));
       },
       onDone: () async {
         if (!mounted) return;
-        setState(() => _writing = false);
-        await _persist();
+        setState(() {
+          _writing = false;
+          _complete = true;
+        });
+        await _persist(complete: true);
         if (!mounted) return;
         // Blind heißt: nicht lesen. Also gleich weiter in die Session.
         if (widget.blind) _startSession();
@@ -131,40 +175,55 @@ class _BriefingScreenState extends State<BriefingScreen> {
     );
   }
 
-  /// Der fertige Text kommt sofort in die Bibliothek – noch ohne
-  /// Zusammenhänge. Ein Briefing kostet Kontingent und Wartezeit; es darf
-  /// nicht verloren gehen, nur weil jemand die App zuklappt.
-  Future<void> _persist() async {
-    if (_topicId != null || _text.isEmpty) return;
-    final topic = Topic(
-      id: const Uuid().v4(),
-      title: widget.title,
+  /// Der Text kommt sofort in die Bibliothek – noch ohne Zusammenhänge. Ein
+  /// Briefing kostet Kontingent und Wartezeit; es darf nicht verloren gehen,
+  /// nur weil jemand die App zuklappt. [complete] sagt, ob der Text
+  /// zu Ende geschrieben ist.
+  Future<void> _persist({required bool complete}) async {
+    if (_text.isEmpty || !mounted) return;
+    final library = context.read<LibraryProvider>();
+
+    if (_topicId == null) {
+      final topic = Topic(
+        id: const Uuid().v4(),
+        title: widget.title,
+        corpus: _text,
+        createdAt: DateTime.now(),
+        threads: const [],
+        source: TopicSource.generated,
+        sources: _sources,
+        parentTopicId: widget.parentTopicId,
+        blind: widget.blind,
+        corpusComplete: complete,
+      );
+      await library.addTopic(topic);
+      _topicId = topic.id;
+      return;
+    }
+    // Der zweite Anlauf ersetzt den halben Text von vorher.
+    await library.setCorpus(
+      _topicId!,
       corpus: _text,
-      createdAt: DateTime.now(),
-      threads: const [],
-      source: TopicSource.generated,
+      complete: complete,
       sources: _sources,
-      parentTopicId: widget.parentTopicId,
-      blind: widget.blind,
     );
-    await context.read<LibraryProvider>().addTopic(topic);
-    _topicId = topic.id;
   }
 
   /// Aus dem Briefing wird der Corpus – ab hier ist alles wie bei eingefügtem
   /// Text: Zusammenhänge extrahieren, nachtragen, Loop starten.
   Future<void> _startSession() async {
-    if (_preparing) return;
+    if (_preparing || !_complete) return;
     setState(() {
       _preparing = true;
       _error = null;
+      _retryable = false;
     });
 
     final library = context.read<LibraryProvider>();
     final gemini = context.read<GeminiService>();
 
     try {
-      await _persist();
+      await _persist(complete: true);
       final extraction = await gemini.extract(_text);
       if (!mounted) return;
 
@@ -179,10 +238,15 @@ class _BriefingScreenState extends State<BriefingScreen> {
       if (!mounted) return;
       setState(() {
         _error = e.toString();
+        _retryable = e is GeminiException && e.retryable;
         _preparing = false;
       });
     }
   }
+
+  /// Der Knopf unter einer Fehlermeldung: zurück an die Stelle, an der es
+  /// hakte – neu schreiben, oder die Fäden nochmal suchen.
+  void _retry() => _complete ? _startSession() : _write();
 
   @override
   Widget build(BuildContext context) {
@@ -223,7 +287,7 @@ class _BriefingScreenState extends State<BriefingScreen> {
                 style: AppTheme.bodyMuted,
               ),
             ] else
-              _ErrorBlock(message: _error!, onRetry: _write),
+              _ErrorBlock(message: _error!, onRetry: _retry),
           ],
         ),
       ),
@@ -263,7 +327,7 @@ class _BriefingScreenState extends State<BriefingScreen> {
                 ],
                 if (_error != null) ...[
                   const SizedBox(height: 20),
-                  _ErrorBlock(message: _error!, onRetry: _write),
+                  _ErrorBlock(message: _error!, onRetry: _retry),
                 ],
               ],
             ),
@@ -272,7 +336,7 @@ class _BriefingScreenState extends State<BriefingScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
           child: _ReadyButton(
-            enabled: !_writing && !_preparing && _text.isNotEmpty,
+            enabled: !_writing && !_preparing && _complete,
             label: _preparing ? 'Ich such die Fäden …' : 'Gelesen – frag mich',
             onPressed: _startSession,
           ),

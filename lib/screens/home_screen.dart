@@ -210,6 +210,10 @@ class _TopicTile extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text(
                       switch ((open, due)) {
+                        // Abgerissen beim Schreiben: der Text ist da, aber
+                        // hört mitten im Satz auf.
+                        (true, _) when !topic.corpusComplete =>
+                          'Abgerissen – nochmal schreiben',
                         (true, _) when topic.blind => 'Wartet auf dich – '
                             'blind, ungelesen',
                         (true, _) => 'Der Stoff liegt bereit – weiterlesen',

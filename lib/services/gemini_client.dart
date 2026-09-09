@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -5,8 +6,13 @@ import 'package:http/http.dart' as http;
 import 'api_keys.dart';
 
 class GeminiException implements Exception {
-  GeminiException(this.message);
+  GeminiException(this.message, {this.retryable = false});
   final String message;
+
+  /// Nichts ist inhaltlich schiefgegangen – es lohnt sich, denselben Aufruf
+  /// später einfach nochmal zu machen. Gilt für abgerissene Verbindungen.
+  final bool retryable;
+
   @override
   String toString() => message;
 }
@@ -82,6 +88,9 @@ class GeminiClient {
   static const Duration _firstCooldown = Duration(seconds: 60);
   static const Duration _maxCooldown = Duration(hours: 6);
 
+  /// Wartezeit vor dem zweiten Anlauf nach einem Verbindungsabbruch.
+  static const Duration _retryDelay = Duration(seconds: 2);
+
   final Map<String, _Cooldown> _cooldowns = {};
   Map<String, String> get _headers => {
         'Content-Type': 'application/json',
@@ -147,6 +156,34 @@ class GeminiClient {
         'Morgen geht es weiter.');
   }
 
+  /// Ein abgerissener Socket ist kein Fehler des Modells. Meist steckt
+  /// Android dahinter: sobald die App in den Hintergrund geht, wandert der
+  /// Prozess in den cached-Bucket, wird eingefroren – und die offene
+  /// TLS-Verbindung stirbt mit. `package:http` verpackt das (samt
+  /// `SocketException`) in eine `ClientException`.
+  static bool _isConnectionLoss(Object e) =>
+      e is http.ClientException || e is TimeoutException;
+
+  static GeminiException _connectionLost() => GeminiException(
+        'Die Verbindung ist abgerissen – im Hintergrund hält Android die App '
+        'an. Nochmal?',
+        retryable: true,
+      );
+
+  /// Führt [send] aus und klopft nach einem Verbindungsabbruch genau einmal
+  /// erneut an. Alles andere geht unverändert nach oben.
+  Future<T> _connected<T>(Future<T> Function() send) async {
+    for (var attempt = 0;; attempt++) {
+      try {
+        return await send();
+      } on Object catch (e) {
+        if (!_isConnectionLoss(e)) rethrow;
+        if (attempt > 0) throw _connectionLost();
+        await Future<void>.delayed(_retryDelay);
+      }
+    }
+  }
+
   void requireKey() {
     if (!_keys.hasGemini) {
       throw GeminiException('Kein Gemini-Schlüssel hinterlegt. Trag ihn unter '
@@ -162,11 +199,11 @@ class GeminiClient {
   }) async {
     requireKey();
     for (final model in _ordered(chain)) {
-      final res = await _client.post(
-        _uri(model, 'generateContent'),
-        headers: _headers,
-        body: jsonEncode(body),
-      );
+      final res = await _connected(() => _client.post(
+            _uri(model, 'generateContent'),
+            headers: _headers,
+            body: jsonEncode(body),
+          ));
       if (res.statusCode == 200) {
         _sawSuccess(model);
         return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
@@ -228,12 +265,14 @@ class GeminiClient {
     requireKey();
     http.StreamedResponse? open;
     for (final model in _ordered(chain)) {
-      final request =
-          http.Request('POST', _uri(model, 'streamGenerateContent', sse: true))
-            ..headers.addAll(_headers)
-            ..body = jsonEncode(body);
-
-      final res = await _client.send(request);
+      // Der Request wird im Closure gebaut: ein abgeschickter ist
+      // finalisiert und lässt sich kein zweites Mal senden.
+      final res = await _connected(() => _client.send(
+            http.Request(
+                'POST', _uri(model, 'streamGenerateContent', sse: true))
+              ..headers.addAll(_headers)
+              ..body = jsonEncode(body),
+          ));
       if (res.statusCode == 200) {
         _sawSuccess(model);
         open = res;
@@ -247,13 +286,22 @@ class GeminiClient {
     }
     if (open == null) throw _allBusy(chain);
 
-    await for (final line in open.stream
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())) {
-      if (!line.startsWith('data:')) continue;
-      final payload = line.substring(5).trim();
-      if (payload.isEmpty || payload == '[DONE]') continue;
-      yield jsonDecode(payload) as Map<String, dynamic>;
+    // Reißt die Verbindung mitten im Text, wird nicht neu angefragt: das
+    // Modell finge von vorne an und der Empfänger hätte den Anfang doppelt.
+    // Was bis dahin kam, ist schon geflossen – der Aufrufer entscheidet, was
+    // er damit macht.
+    try {
+      await for (final line in open.stream
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())) {
+        if (!line.startsWith('data:')) continue;
+        final payload = line.substring(5).trim();
+        if (payload.isEmpty || payload == '[DONE]') continue;
+        yield jsonDecode(payload) as Map<String, dynamic>;
+      }
+    } on Object catch (e) {
+      if (_isConnectionLoss(e)) throw _connectionLost();
+      rethrow;
     }
   }
 

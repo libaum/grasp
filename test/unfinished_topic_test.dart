@@ -13,7 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Ein Briefing steht, die Zusammenhänge fehlen noch – so sieht das Thema aus,
 /// wenn jemand zwischendrin die App verlässt.
-Topic _unfinished({bool blind = false}) => Topic(
+Topic _unfinished({bool blind = false, bool corpusComplete = true}) => Topic(
       id: 'offen',
       title: 'Bretton Woods',
       corpus: 'Das geschriebene Briefing …',
@@ -21,6 +21,7 @@ Topic _unfinished({bool blind = false}) => Topic(
       threads: const [],
       source: TopicSource.generated,
       blind: blind,
+      corpusComplete: corpusComplete,
     );
 
 Future<LibraryProvider> _pumpHome(WidgetTester tester, Topic topic) async {
@@ -82,6 +83,33 @@ void main() {
     await tester.pump();
 
     expect(find.text('Das geschriebene Briefing …'), findsNothing);
+  });
+
+  testWidgets('ein abgerissenes Briefing wird als solches ausgewiesen',
+      (tester) async {
+    await _pumpHome(tester, _unfinished(corpusComplete: false));
+
+    expect(find.text('Abgerissen – nochmal schreiben'), findsOneWidget);
+  });
+
+  testWidgets('aus einem abgerissenen Briefing wird keine Session',
+      (tester) async {
+    await _pumpHome(tester, _unfinished(corpusComplete: false));
+
+    await tester.tap(find.text('Bretton Woods'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Das Briefing ist beim letzten Mal abgerissen.'),
+        findsOneWidget);
+    expect(find.text('Nochmal versuchen'), findsOneWidget);
+    // Der halbe Text ist gerettet und steht da – aber der Weg in die Session
+    // bleibt zu, solange er mitten im Satz aufhört.
+    expect(find.text('Das geschriebene Briefing …'), findsOneWidget);
+    final button = tester.widget<InkWell>(find.ancestor(
+      of: find.text('Gelesen – frag mich'),
+      matching: find.byType(InkWell),
+    ));
+    expect(button.onTap, isNull);
   });
 
   testWidgets('die Fäden lassen sich nachtragen', (tester) async {

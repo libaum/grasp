@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/attempt.dart';
 import '../models/rating.dart';
+import '../models/source_ref.dart';
 import '../models/thread.dart';
 import '../models/topic.dart';
 import '../services/scheduler.dart';
@@ -67,6 +68,26 @@ class LibraryProvider extends ChangeNotifier {
     final topic = topicById(topicId);
     if (topic == null) return;
     _replace(topic.copyWith(threads: threads));
+    await _save();
+    notifyListeners();
+  }
+
+  /// Schreibt den Corpus eines Themas fort. Gebraucht wird das, wenn ein
+  /// Briefing abreißt: der halbe Text wird gesichert und als unfertig
+  /// markiert, ein zweiter Anlauf ersetzt ihn dann komplett.
+  Future<void> setCorpus(
+    String topicId, {
+    required String corpus,
+    required bool complete,
+    List<SourceRef>? sources,
+  }) async {
+    final topic = topicById(topicId);
+    if (topic == null) return;
+    _replace(topic.copyWith(
+      corpus: corpus,
+      sources: sources,
+      corpusComplete: complete,
+    ));
     await _save();
     notifyListeners();
   }

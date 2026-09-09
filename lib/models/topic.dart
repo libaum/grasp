@@ -25,6 +25,7 @@ class Topic {
     this.sources = const [],
     this.parentTopicId,
     this.blind = false,
+    this.corpusComplete = true,
   });
 
   final String id;
@@ -45,6 +46,13 @@ class Topic {
   /// Gilt nur für den ersten Durchgang je Zusammenhang.
   final bool blind;
 
+  /// False, wenn das Briefing mitten im Schreiben abgerissen ist – etwa weil
+  /// Android die App im Hintergrund eingefroren und die Verbindung gekappt
+  /// hat. Der Text ist dann gerettet, aber als Stoff nicht zu gebrauchen:
+  /// er hört mitten im Satz auf. Gefragt wird daraus nichts, geschrieben
+  /// wird neu.
+  final bool corpusComplete;
+
   /// Ein Briefing wird gespeichert, sobald es geschrieben ist – die
   /// Zusammenhänge kommen erst danach. Dazwischen kann der Nutzer die App
   /// verlassen; dann liegt hier ein Thema ohne Fäden.
@@ -55,16 +63,24 @@ class Topic {
 
   int dueCount({DateTime? today}) => dueThreads(today: today).length;
 
-  Topic copyWith({String? title, List<Thread>? threads}) => Topic(
+  Topic copyWith({
+    String? title,
+    List<Thread>? threads,
+    String? corpus,
+    List<SourceRef>? sources,
+    bool? corpusComplete,
+  }) =>
+      Topic(
         id: id,
         title: title ?? this.title,
-        corpus: corpus,
+        corpus: corpus ?? this.corpus,
         createdAt: createdAt,
         threads: threads ?? this.threads,
         source: source,
-        sources: sources,
+        sources: sources ?? this.sources,
         parentTopicId: parentTopicId,
         blind: blind,
+        corpusComplete: corpusComplete ?? this.corpusComplete,
       );
 
   Map<String, dynamic> toJson() => {
@@ -77,6 +93,7 @@ class Topic {
         'sources': sources.map((s) => s.toJson()).toList(),
         'parentTopicId': parentTopicId,
         'blind': blind,
+        'corpusComplete': corpusComplete,
       };
 
   factory Topic.fromJson(Map<String, dynamic> json) => Topic(
@@ -93,5 +110,6 @@ class Topic {
             .toList(),
         parentTopicId: json['parentTopicId'] as String?,
         blind: json['blind'] as bool? ?? false,
+        corpusComplete: json['corpusComplete'] as bool? ?? true,
       );
 }

@@ -146,6 +146,15 @@ class SessionProvider extends ChangeNotifier {
       return;
     }
 
+    await _streamFeedback(thread, canRetry: true);
+  }
+
+  /// Die Rückmeldung einsammeln. Reißt die Verbindung, bevor ein Wort da war
+  /// – etwa weil die App kurz im Hintergrund lag –, wird einmal neu gefragt:
+  /// der Nutzer hat gerade erklärt, ihn dafür mit einem Fehler stehen zu
+  /// lassen wäre das Gegenteil dessen, was der Loop tut. Ist schon Text
+  /// angekommen, bleibt es dabei; ein zweiter Anlauf würde ihn doppeln.
+  Future<void> _streamFeedback(Thread thread, {required bool canRetry}) async {
     await _feedbackSub?.cancel();
     final completer = Completer<void>();
     _feedbackSub = _gemini
@@ -162,6 +171,18 @@ class SessionProvider extends ChangeNotifier {
             notifyListeners();
           },
           onError: (Object e) {
+            final again = canRetry &&
+                _feedback.isEmpty &&
+                e is GeminiException &&
+                e.retryable;
+            if (again) {
+              // Die Phase bleibt `responding` – für den Nutzer läuft das
+              // Schreiben einfach weiter.
+              _streamFeedback(thread, canRetry: false).whenComplete(() {
+                if (!completer.isCompleted) completer.complete();
+              });
+              return;
+            }
             _error = e.toString();
             _phase = SessionPhase.rating;
             notifyListeners();

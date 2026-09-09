@@ -78,7 +78,8 @@ verwässert, baut eine andere App:
 
 ## Architektur
 
-- **`lib/models/`** — `Topic` (Corpus + Zusammenhänge), `Thread` (eine Frage,
+- **`lib/models/`** — `Topic` (Corpus + Zusammenhänge, `corpusComplete` =
+  false für ein abgerissenes Briefing), `Thread` (eine Frage,
   ihre `keyPoints`, `contested`-Flag, SR-Zustand, Historie), `SrState`,
   `Attempt`, `Rating`. Alles serialisiert sich selbst.
 - **`lib/services/scheduler.dart`** — `nextSrState(state, rating)`, vereinfachtes
@@ -87,7 +88,10 @@ verwässert, baut eine andere App:
   Reine Funktionen, in `test/scheduler_test.dart` abgedeckt.
 - **`lib/services/gemini_client.dart`** — der Transport: `post`,
   `postStructured` (mit `responseSchema`), `stream` (SSE), Fehlermeldungen,
-  Key-Prüfung. Ein Client für alle Aufrufe, in `main()` erzeugt und an beide
+  Key-Prüfung. Ein gekappter Socket (Android friert die App im Hintergrund
+  ein) wird einmal wiederholt und sonst als `GeminiException(retryable: true)`
+  gemeldet – daran hängt, dass Briefing und Rückmeldung von selbst wieder
+  aufnehmen. Ein Client für alle Aufrufe, in `main()` erzeugt und an beide
   Services gereicht. Kein SDK: `google_generative_ai` ist deprecated.
 - **`lib/services/discovery_service.dart`** — `suggestTopics()` (8 Vorschläge
   je Kategorie), `writeBriefing()` (gestreamt, mit
