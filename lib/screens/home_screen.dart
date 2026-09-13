@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../models/topic.dart';
+import '../models/thread.dart';
 import '../providers/library_provider.dart';
 import '../services/api_keys.dart';
 import '../theme/app_theme.dart';
-import 'add_topic_screen.dart';
+import '../widgets/thread_status.dart';
 import 'briefing_screen.dart';
-import 'discover_screen.dart';
+import 'entry_screen.dart';
 import 'keys_screen.dart';
-import 'session_screen.dart';
+import 'thread_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -27,18 +27,18 @@ class HomeScreen extends StatelessWidget {
             IconButton(
               icon: const Icon(Icons.vpn_key_outlined, size: 20),
               tooltip: 'Schlüssel',
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const KeysScreen()),
-              ),
+              onPressed: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const KeysScreen())),
             ),
         ],
       ),
       floatingActionButton: FloatingActionButton(
         backgroundColor: AppTheme.thread,
         foregroundColor: AppTheme.bg,
-        onPressed: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const AddTopicScreen()),
-        ),
+        onPressed: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => const EntryScreen())),
         child: const Icon(Icons.add_rounded),
       ),
       body: ListView(
@@ -48,15 +48,15 @@ class HomeScreen extends StatelessWidget {
             const _MissingKeysCard(),
             const SizedBox(height: 16),
           ],
-          const _DiscoverCard(),
+          const _EntryCard(),
           const SizedBox(height: 24),
           if (library.isEmpty)
             const _EmptyState()
           else ...[
-            Text('DEINE THEMEN', style: AppTheme.label),
+            Text('DEINE THREADS', style: AppTheme.label),
             const SizedBox(height: 12),
-            for (final topic in library.topics) ...[
-              _TopicTile(topic: topic),
+            for (final thread in library.threads) ...[
+              _ThreadTile(thread: thread),
               const SizedBox(height: 12),
             ],
           ],
@@ -78,22 +78,30 @@ class _MissingKeysCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const KeysScreen()),
-        ),
+        onTap: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => const KeysScreen())),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
           child: Row(
             children: [
-              const Icon(Icons.vpn_key_outlined,
-                  size: 18, color: AppTheme.muted),
+              const Icon(
+                Icons.vpn_key_outlined,
+                size: 18,
+                color: AppTheme.muted,
+              ),
               const SizedBox(width: 12),
               Expanded(
-                child: Text('Erst noch die Schlüssel eintragen',
-                    style: AppTheme.body),
+                child: Text(
+                  'Erst noch die Schlüssel eintragen',
+                  style: AppTheme.body,
+                ),
               ),
-              const Icon(Icons.chevron_right_rounded,
-                  size: 20, color: AppTheme.faint),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: AppTheme.faint,
+              ),
             ],
           ),
         ),
@@ -102,9 +110,9 @@ class _MissingKeysCard extends StatelessWidget {
   }
 }
 
-/// Der Weg für Leute ohne eigenes Material – und der Normalfall.
-class _DiscoverCard extends StatelessWidget {
-  const _DiscoverCard();
+/// Der eine Eingang. Absicht, Frage oder eigener Text – alles landet hier.
+class _EntryCard extends StatelessWidget {
+  const _EntryCard();
 
   @override
   Widget build(BuildContext context) {
@@ -113,9 +121,9 @@ class _DiscoverCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(20),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const DiscoverScreen()),
-        ),
+        onTap: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => const EntryScreen())),
         child: Container(
           padding: const EdgeInsets.fromLTRB(22, 24, 22, 24),
           decoration: BoxDecoration(
@@ -128,16 +136,23 @@ class _DiscoverCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Was lernen wir heute?',
-                        style: AppTheme.title.copyWith(color: AppTheme.thread)),
+                    Text(
+                      'Was willst du durchdringen?',
+                      style: AppTheme.title.copyWith(color: AppTheme.thread),
+                    ),
                     const SizedBox(height: 6),
-                    Text('Such dir was aus – den Stoff schreib ich dir.',
-                        style: AppTheme.caption),
+                    Text(
+                      'Eine Absicht, eine Frage – oder dein eigener Text.',
+                      style: AppTheme.caption,
+                    ),
                   ],
                 ),
               ),
-              const Icon(Icons.arrow_forward_rounded,
-                  color: AppTheme.thread, size: 20),
+              const Icon(
+                Icons.arrow_forward_rounded,
+                color: AppTheme.thread,
+                size: 20,
+              ),
             ],
           ),
         ),
@@ -162,8 +177,9 @@ class _EmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'Fang oben an – oder füg mit + einen eigenen Artikel, ein Gespräch '
-            'oder deine Notizen ein.',
+            'Fang oben an: wirf rein, was du im Kopf hast – eine große '
+            'Absicht, eine konkrete Frage oder einen Text, den du wirklich '
+            'durchdringen willst.',
             style: AppTheme.bodyMuted,
             textAlign: TextAlign.center,
           ),
@@ -173,17 +189,17 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
-class _TopicTile extends StatelessWidget {
-  const _TopicTile({required this.topic});
+class _ThreadTile extends StatelessWidget {
+  const _ThreadTile({required this.thread});
 
-  final Topic topic;
+  final Thread thread;
 
   @override
   Widget build(BuildContext context) {
-    final due = topic.dueCount();
-    // Ohne Fäden ist das Thema angefangen, aber nicht fertig: das Briefing
-    // steht, die Zusammenhänge fehlen noch.
-    final open = !topic.hasThreads;
+    // Nicht bespielbar: der Startkorpus fehlt noch oder ist mitten im Satz
+    // abgerissen. Dann geht es zurück ins Briefing statt in die Übersicht.
+    final open = !thread.isReady;
+    final due = thread.isDue();
 
     return Material(
       color: AppTheme.surface,
@@ -193,11 +209,11 @@ class _TopicTile extends StatelessWidget {
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) => open
-                ? BriefingScreen.resume(topic)
-                : SessionScreen(topicId: topic.id),
+                ? BriefingScreen.resume(thread)
+                : ThreadScreen(threadId: thread.id),
           ),
         ),
-        onLongPress: () => _confirmDelete(context),
+        onLongPress: () => confirmDeleteThread(context, thread),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
           child: Row(
@@ -206,27 +222,13 @@ class _TopicTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(topic.title, style: AppTheme.title),
+                    Text(thread.title, style: AppTheme.title),
                     const SizedBox(height: 6),
-                    Text(
-                      switch ((open, due)) {
-                        // Abgerissen beim Schreiben: der Text ist da, aber
-                        // hört mitten im Satz auf.
-                        (true, _) when !topic.corpusComplete =>
-                          'Abgerissen – nochmal schreiben',
-                        (true, _) when topic.blind => 'Wartet auf dich – '
-                            'blind, ungelesen',
-                        (true, _) => 'Der Stoff liegt bereit – weiterlesen',
-                        (_, 0) => '${topic.threads.length} Zusammenhänge · '
-                            'nichts fällig',
-                        (_, final d) => '$d von ${topic.threads.length} dran',
-                      },
-                      style: AppTheme.caption,
-                    ),
+                    Text(threadSubline(thread), style: AppTheme.caption),
                   ],
                 ),
               ),
-              if (due > 0 || open)
+              if (due || open)
                 Container(
                   width: 10,
                   height: 10,
@@ -240,33 +242,5 @@ class _TopicTile extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  Future<void> _confirmDelete(BuildContext context) async {
-    final library = context.read<LibraryProvider>();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppTheme.surfaceHigh,
-        title: Text('„${topic.title}" löschen?', style: AppTheme.title),
-        content: Text(
-          'Der Corpus und alle Zusammenhänge sind dann weg.',
-          style: AppTheme.bodyMuted,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text('Behalten',
-                style: AppTheme.body.copyWith(color: AppTheme.muted)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text('Löschen',
-                style: AppTheme.body.copyWith(color: AppTheme.thread)),
-          ),
-        ],
-      ),
-    );
-    if (confirmed ?? false) await library.deleteTopic(topic.id);
   }
 }

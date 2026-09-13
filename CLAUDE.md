@@ -5,13 +5,21 @@ erklärt der Nutzer eine Frage frei per Sprache, die App bestätigt, was saß, u
 ergänzt **genau einen** fehlenden Faden. Danach schätzt der Nutzer sich selbst
 ein; das steuert die Wiedervorlage.
 
-Den Stoff dafür gibt es auf zwei Wegen:
+Die Vokabel für ein Lernding ist **Thread** (`lib/models/thread.dart`): ein
+Corpus plus die Erklär-Historie dazu. Kein Katalog von Themen, sondern
+Zoom-Level – ein Thread wird tiefer, statt dass die Bibliothek breiter wird.
 
-- **Generiert** (der Normalfall): Kategorie wählen → die App schlägt konkrete
-  Themen vor → sie schreibt ein belegtes Briefing dazu → das wird der Corpus.
-- **Eigenes Material**: Text einfügen (Artikel, Chatverlauf, Notizen).
+**Ein Eingang** (`entry_screen`): der Nutzer wirft rein, was er im Kopf hat.
+Was daraus wird, entscheidet die Länge, nicht der Nutzer:
 
-Vor jedem generierten Thema wählt der Nutzer, wie er ran will: **erst lesen**
+- **kurz** (< 200 Zeichen) = eine Absicht oder eine konkrete Frage → die App
+  schreibt ein belegtes Briefing als Startkorpus; wie groß es geschnitten wird,
+  entscheidet der Prompt (Absicht → Überblick, Frage → eng um die Frage).
+- **lang** = das ist schon der Corpus (Artikel, Kapitel, Notizen) → Titel wird
+  automatisch vergeben, es geht direkt in die Session.
+- Darunter, für den Kaltstart ohne eigene Idee: die Kategorien mit Vorschlägen.
+
+Vor jedem generierten Thread wählt der Nutzer, wie er ran will: **erst lesen**
 (Rekonstruktion) oder **blind raten** (Productive Failure, Spec 4.3). Blind gilt
 nur für den ersten Durchgang – danach ist der Stoff berührt und es wird normal
 rekonstruiert.
@@ -62,6 +70,42 @@ Jeder Push auf `main` baut und veröffentlicht über GitHub Pages
   steckt, sonst das Eingetragene. Deshalb sieht die Android-Version den
   Schlüssel-Screen gar nicht erst (`isBakedIn`).
 
+## Fragen entstehen pro Zug, nicht im Vorrat
+
+Es gibt **keinen gespeicherten Fragen-Pool**. Jede Frage wird frisch generiert
+aus zwei Zutaten: dem **Corpus** und der **Erklär-Historie** des Threads
+(`GeminiService.nextQuestion`). Ein Vorrat wird beim dritten Durchgang
+repetitiv – und genau das ist der Tod des Loops.
+
+Daraus fällt das gewünschte Verhalten von selbst heraus: was wackelig war,
+kommt anders angefasst wieder; was saß, wird Sprungbrett für den angrenzenden
+Faden; ohne Historie fängt es bewusst grob an. Die Regeln dafür stehen in
+`Prompts.nextQuestionSystem`, die Historie wird von `formatHistory()`
+komprimiert (Strang-Label + Einschätzung, keine Transkripte, letzte 12).
+
+Zwei Ausnahmen, die keinen Pool ergeben:
+
+- **Eine Frage wird vorausgeladen.** Sobald das Transkript steht, holt
+  `SessionProvider._prefetchNext()` die nächste Frage parallel zur
+  Rückmeldung – sie kennt den laufenden Zug als „noch offen"
+  (`formatHistory(pending:)`) und steht nach der Einschätzung sofort da.
+- **Der angefangene Zug bleibt liegen.** `Thread.pending` (`PendingTurn`)
+  hält Frage, Transkript, Rückmeldung, Vertiefungen und den Sessionstand.
+  Wer die Session mittendrin zumacht, kommt ohne einen Aufruf genau dahin
+  zurück; `finish()` räumt ihn weg.
+
+Folgen davon:
+
+- Die Wiedervorlage sitzt am **Thread**, nicht an einzelnen Fragen. Am
+  Sessionende schreibt `sessionRating()` (die wackeligste Einschätzung des
+  Tages) den SR-Zustand fort.
+- Eine Session endet nicht an einer leeren Warteschlange, sondern an
+  „Für heute reicht's" – oder die App bietet das Ende nach vier Erklärungen
+  einmal an (`SessionProvider.turnTarget`), „Noch eine Frage" bleibt daneben.
+- Der Corpus **wächst**: nimmt der Nutzer am Sessionende ein Zoom-Angebot an
+  (rein in einen Teilaspekt, raus in den Kontext), hängt `section_screen` eine
+  weitere `CorpusSection` an denselben Thread. Kein neues Thema.
+
 ## Die drei Regeln, die das Produkt ausmachen
 
 Sie stecken in `lib/services/prompts.dart` und in der Session-UI. Wer sie
@@ -69,65 +113,80 @@ verwässert, baut eine andere App:
 
 1. **Ergänzen statt benoten.** Keine Note, kein Prozentwert, kein Lob-Vokabular
    („richtig", „sehr gut"). Die App sagt, *was* sie gehört hat, nie *wie gut*.
-2. **Gefragt wird nur, was im Corpus steht.** Auch bei generierten Themen:
-   erst schreibt die App das Briefing, dann werden die Fragen daraus gezogen.
+2. **Gefragt wird nur, was im Corpus steht.** Auch bei generierten Threads:
+   erst schreibt die App den Stoff, dann werden die Fragen daraus gezogen.
    Nie wird abgefragt, was der Nutzer nie gesehen hat. Deshalb ist auch das
-   Briefing per Google-Search-Grounding belegt und zeigt seine Quellen.
+   Briefing per Google-Search-Grounding belegt und zeigt seine Quellen. Das
+   gilt genauso für angehängte Sektionen.
 3. **Fluchtweg ohne Schuld.** „Weiß nicht – sag's mir" ist im Loop immer einen
    Tap entfernt und wird nie kommentiert.
 
 ## Architektur
 
-- **`lib/models/`** — `Topic` (Corpus + Zusammenhänge, `corpusComplete` =
-  false für ein abgerissenes Briefing), `Thread` (eine Frage,
-  ihre `keyPoints`, `contested`-Flag, SR-Zustand, Historie), `SrState`,
-  `Attempt`, `Rating`. Alles serialisiert sich selbst.
-- **`lib/services/scheduler.dart`** — `nextSrState(state, rating)`, vereinfachtes
-  SM-2. `nochmal` → Intervall 0 (kommt in derselben Session wieder),
-  `wackelig` → ×1.2, `saß gut` → ×ease. Ease 1.3–2.8, Intervall max. 365 Tage.
-  Reine Funktionen, in `test/scheduler_test.dart` abgedeckt.
+- **`lib/models/`** — `Thread` (Corpus + Erklär-Historie + SR-Zustand;
+  `corpusComplete` = false für ein abgerissenes Briefing, `isReady` sagt, ob
+  daraus gefragt werden kann), `CorpusSection` (ein Stück Corpus, mit
+  `ZoomDirection` für nachgewachsene), `Question` (**nicht** serialisierbar –
+  gilt für genau einen Zug), `Attempt` (ein Eintrag der Historie: Frage,
+  Strang-Label, Transkript, Rückmeldung, Einschätzung), `SrState`, `Rating`.
+- **`lib/services/scheduler.dart`** — `nextSrState(state, rating)`,
+  vereinfachtes SM-2, und `sessionRating(ratings)` = die wackeligste
+  Einschätzung einer Session. `nochmal` → Intervall 0, `wackelig` → ×1.2,
+  `saß gut` → ×ease. Ease 1.3–2.8, Intervall max. 365 Tage. Reine Funktionen,
+  in `test/scheduler_test.dart` abgedeckt.
 - **`lib/services/gemini_client.dart`** — der Transport: `post`,
   `postStructured` (mit `responseSchema`), `stream` (SSE), Fehlermeldungen,
-  Key-Prüfung. Ein gekappter Socket (Android friert die App im Hintergrund
+  Key-Prüfung, `ModelChain` (die eine austauschbare Stelle für die
+  Modellwahl). Ein gekappter Socket (Android friert die App im Hintergrund
   ein) wird einmal wiederholt und sonst als `GeminiException(retryable: true)`
   gemeldet – daran hängt, dass Briefing und Rückmeldung von selbst wieder
   aufnehmen. Ein Client für alle Aufrufe, in `main()` erzeugt und an beide
   Services gereicht. Kein SDK: `google_generative_ai` ist deprecated.
+- **`lib/services/gemini_service.dart`** — `nextQuestion()` zieht die nächste
+  Frage aus Corpus + Historie (`ModelChain.quality` – hier entscheidet sich,
+  ob der Loop trägt); `feedback(mode:)` streamt die Rückmeldung in zwei
+  Tonlagen (`reconstruct` = bestätigen und ergänzen, `guess` = Versuch
+  spiegeln und auflösen). Der Antworttext ist in `[[CONFIRMED]]` / `[[GAP]]`
+  / `[[MEHR]]` geteilt – hinter dem letzten stehen 2–3 Vertiefungs-Chips –
+  und wird von `parseFeedback()` auch halb angekommen sauber zerlegt
+  (Test: `test/feedback_parser_test.dart`). `elaborate()` streamt die
+  Antwort auf einen Chip oder eine freie Nachfrage; das landet **nicht** im
+  Corpus, daraus wird nie gefragt. Dazu `formatHistory()`.
 - **`lib/services/discovery_service.dart`** — `suggestTopics()` (8 Vorschläge
   je Kategorie), `writeBriefing()` (gestreamt, mit
-  `"tools":[{"google_search":{}}]`; Quellen kommen aus
-  `groundingMetadata.groundingChunks`), `suggestFollowUps()` (3 Anschlüsse am
-  Sessionende).
-- **`lib/services/gemini_service.dart`** — `extract()` zieht Zusammenhänge aus
-  einem Corpus (inkl. `anchor` je Frage für den Blind-Modus);
-  `feedback(mode:)` streamt die Rückmeldung in zwei Tonlagen
-  (`reconstruct` = bestätigen und ergänzen, `guess` = Versuch spiegeln und
-  auflösen). Der Antworttext ist
-  in `[[CONFIRMED]]` / `[[GAP]]` geteilt und wird von `parseFeedback()` auch
-  halb angekommen sauber zerlegt (Test: `test/feedback_parser_test.dart`).
+  `"tools":[{"google_search":{}}]`; Quellen aus
+  `groundingMetadata.groundingChunks`; der Titel kommt als `[[TITEL]]`-Zeile
+  im Stream mit, `splitTitle()` trennt ihn ab), `writeSection()` (dasselbe für
+  ein angenommenes Zoom-Angebot), `suggestZoomOffers()` (3 Angebote mit
+  Richtung), `titleFor()` (Titel für eingefügten Text).
 - **`lib/services/stt_service.dart` / `deepgram_stt_service.dart`** —
   Live-Transkription: `record`-Stream (PCM16, 16 kHz) → Deepgram
   `nova-3`-Websocket, `language=de`, `interim_results`. Beim Stoppen wird
   `finalize()` geschickt und kurz auf das nachlaufende Segment gewartet, damit
   der letzte Satz nicht verloren geht. Androids eigene Spracherkennung wurde
   bewusst nicht genommen: sie bricht bei Denkpausen ab.
-- **`lib/providers/library_provider.dart`** — alle Themen, JSON unter dem Key
-  `grasp_topics_v1`.
+- **`lib/providers/library_provider.dart`** — alle Threads, JSON unter dem Key
+  `grasp_threads_v1`. Beim ersten Start wird einmalig aus `grasp_topics_v1`
+  migriert (Corpus → Startsektion, alle Fragen-Historien → eine Thread-
+  Historie, der Fragen-Pool verfällt).
 - **`lib/providers/suggestion_cache.dart`** — die Vorschläge je Kategorie
-  (`grasp_suggestions_v1`) plus die Titel früherer Runden
+  und Größe (`SuggestionScope`: konkret = ein Zusammenhang für heute, groß =
+  ein Thema für Wochen wie „Der Zweite Weltkrieg"; Schlüssel `Kategorie`
+  bzw. `Kategorie|broad` in `grasp_suggestions_v1`) plus die Titel früherer Runden
   (`grasp_suggestions_seen_v1`, gedeckelt auf 24). Eine Kategorie zu öffnen
   generiert **nichts** – erzeugt wird nur beim ersten Mal und auf
   „Andere Vorschläge". Die Merkliste geht in `exclude`, damit Nachschlag auch
   wirklich neu ist.
 - **`lib/providers/session_provider.dart`** — der Loop-Zustand:
-  `asking → recording → responding → rating`, Warteschlange der fälligen
-  Zusammenhänge, `reveal()` für den Fluchtweg.
-- **`lib/screens/`** — `home_screen` (Einstiegskarte + Bibliothek mit
-  Fälligkeiten), `discover_screen` (Kategorien aus `lib/models/category.dart`,
-  Freitextfeld, Vorschlagsliste), `briefing_screen` (Briefing schreiben,
-  extrahieren, Thema anlegen, in die Session springen),
-  `add_topic_screen` (Paste-Feld → Extraktion → Vorschau zum Aussortieren),
-  `session_screen` (der Loop, inkl. Blind-Zweig und Anschluss-Themen).
+  `generating → asking → recording → responding → rating`, `reveal()` für den
+  Fluchtweg, `finish()`/`resume()` fürs Sessionende.
+- **`lib/screens/`** — `home_screen` (Eingangskarte + Bibliothek mit
+  Fälligkeiten), `thread_screen` (Übersicht ohne Aufruf: Stoff-Vorschau,
+  Erklär-Historie, „Weiterlernen"/„Fortsetzen"), `entry_screen` (das eine Feld, darunter die Kategorien aus
+  `lib/models/category.dart` mit Vorschlagsliste), `briefing_screen`
+  (Startkorpus schreiben, Thread anlegen, in die Session springen),
+  `section_screen` (ein angenommenes Zoom-Angebot an den Corpus hängen),
+  `session_screen` (der Loop, inkl. Blind-Zweig und Zoom-Angeboten am Ende).
   Die Wahl lesen/blind fragt `lib/widgets/mode_sheet.dart` ab – **vor** dem
   Briefing, sonst hätte man beim Blind-Modus schon gelesen.
 - **`lib/theme/app_theme.dart`** — alle Farben und Textstile. Keine
@@ -135,6 +194,8 @@ verwässert, baut eine andere App:
 
 ## Bewusst (noch) nicht drin
 
-Themenübergreifende Vernetzung („das erinnert an letzte Woche"), Audio als
-Corpus, Sync, iOS/Web. Der `SttService`-Schnitt und die zentralen Prompts
+Expansions-Fragen über den Corpus hinaus, thread-übergreifende Brücken-Fragen
+(„das erinnert an letzte Woche"), Audio als Corpus, Sync. Beides Letztere sind
+laut Konzept §10 bewusst später – sie tragen erst, wenn mehrere Threads mit
+echter Historie existieren. Der `SttService`-Schnitt und die zentralen Prompts
 halten das offen.

@@ -16,7 +16,7 @@ class LiveTranscript extends StatelessWidget {
       opacity: text.isEmpty ? 0.0 : 1.0,
       duration: const Duration(milliseconds: 220),
       child: SizedBox(
-        height: 44,
+        height: 36,
         child: Align(
           alignment: Alignment.bottomCenter,
           child: Text(

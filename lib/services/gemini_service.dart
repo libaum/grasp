@@ -1,25 +1,21 @@
 import 'dart:async';
 
-import 'package:uuid/uuid.dart';
-
-import '../models/thread.dart';
+import '../models/attempt.dart';
+import '../models/question.dart';
 import 'gemini_client.dart';
 import 'prompts.dart';
 
 export 'gemini_client.dart' show GeminiException;
 
-/// Ergebnis der Corpus-Extraktion.
-class Extraction {
-  const Extraction({required this.title, required this.threads});
-  final String title;
-  final List<Thread> threads;
-}
-
 /// Rückmeldung zu einer Erklärung. Wächst während des Streamings.
 class Feedback {
-  const Feedback({this.confirmed = '', this.gap = ''});
+  const Feedback({this.confirmed = '', this.gap = '', this.offers = const []});
   final String confirmed;
   final String gap;
+
+  /// Zwei bis drei Vertiefungen, an die man mit einem Tipp nachfragen kann.
+  /// Kommen als letzter Teil des Streams – kein zweiter Aufruf nötig.
+  final List<String> offers;
 
   bool get isEmpty => confirmed.isEmpty && gap.isEmpty;
 }
@@ -33,60 +29,75 @@ enum FeedbackMode {
   guess,
 }
 
-/// Extraktion von Zusammenhängen und Rückmeldung auf Erklärungen.
+/// Fragen stellen und auf Erklärungen antworten.
 class GeminiService {
-  GeminiService({required GeminiClient client, Uuid? uuid})
+  GeminiService({required GeminiClient client})
       // ignore: prefer_initializing_formals
-      : _client = client,
-        _uuid = uuid ?? const Uuid();
+      : _client = client;
 
   final GeminiClient _client;
-  final Uuid _uuid;
 
   /// Sehr lange Corpora werden gekappt – ein Artikel passt locker darunter.
   static const int maxCorpusChars = 60000;
 
-  /// Zerlegt den Corpus in Zusammenhänge. Strukturierte Ausgabe per Schema,
-  /// damit nichts geparst werden muss, was nicht geparst werden kann.
-  Future<Extraction> extract(String corpus) async {
+  /// Fürs Nachfragen reicht weniger: die Rückmeldung steht schon, das
+  /// Material ist nur noch Rückhalt.
+  static const int maxElaborateChars = 20000;
+
+  /// Die nächste Frage – frisch aus Corpus und Erklär-Historie, nicht aus
+  /// einem gespeicherten Pool. Das ist die Stelle, an der sich entscheidet,
+  /// ob der Loop beim dritten Mal noch interessant ist; deshalb das stärkere
+  /// Modell.
+  ///
+  /// [pending] ist die Frage, die gerade noch erklärt wird – gesetzt, wenn
+  /// die nächste schon während der Rückmeldung vorausgeladen wird. Sie geht
+  /// als „noch offen" in die Historie, damit der Fokus trotzdem weiterwandert.
+  Future<Question> nextQuestion({
+    required String corpus,
+    required List<Attempt> history,
+    bool blind = false,
+    Question? pending,
+  }) async {
     final trimmed = corpus.length > maxCorpusChars
         ? corpus.substring(0, maxCorpusChars)
         : corpus;
 
     final parsed = await _client.postStructured(
-      systemInstruction: Prompts.extractionSystem,
-      prompt: Prompts.extractionUser(trimmed),
-      schema: _extractionSchema,
-      // Die Extraktion legt fest, was das Thema später fragt – hier lohnt
-      // sich das stärkere Modell.
+      systemInstruction: Prompts.nextQuestionSystem,
+      prompt: Prompts.nextQuestionUser(
+        corpus: trimmed,
+        history: formatHistory(history, pending: pending),
+        blind: blind,
+      ),
+      schema: _questionSchema,
       chain: ModelChain.quality,
+      // Etwas Streuung, damit zwei Sessions am selben Stand nicht dieselbe
+      // Frage produzieren.
+      temperature: 0.9,
+      // Gedeckelt statt dynamisch: eine Frage braucht etwas Überlegung, aber
+      // nicht die Sekunden, die das Modell sich sonst gern nimmt.
+      thinkingBudget: 512,
     );
 
-    final threads = (parsed['threads'] as List<dynamic>? ?? [])
-        .map((e) => e as Map<String, dynamic>)
-        .where((t) => (t['question'] as String? ?? '').trim().isNotEmpty)
-        .map((t) => Thread(
-              id: _uuid.v4(),
-              question: (t['question'] as String).trim(),
-              keyPoints: (t['keyPoints'] as List<dynamic>? ?? [])
-                  .map((k) => (k as String).trim())
-                  .where((k) => k.isNotEmpty)
-                  .toList(),
-              anchor: (t['anchor'] as String? ?? '').trim(),
-              contested: t['contested'] as bool? ?? false,
-            ))
-        .where((t) => t.keyPoints.isNotEmpty)
+    final text = (parsed['question'] as String? ?? '').trim();
+    final keyPoints = (parsed['keyPoints'] as List<dynamic>? ?? [])
+        .map((k) => (k as String).trim())
+        .where((k) => k.isNotEmpty)
         .toList();
 
-    if (threads.isEmpty) {
+    if (text.isEmpty || keyPoints.isEmpty) {
       throw GeminiException(
-          'Aus diesem Text ließen sich keine Zusammenhänge ziehen. '
-          'Er ist vielleicht zu kurz oder zu sehr Stichwortliste.');
+        'Aus diesem Text ließ sich keine Frage ziehen. Er ist vielleicht zu '
+        'kurz oder zu sehr Stichwortliste.',
+      );
     }
 
-    return Extraction(
-      title: (parsed['title'] as String? ?? '').trim(),
-      threads: threads,
+    return Question(
+      text: text,
+      keyPoints: keyPoints,
+      anchor: (parsed['anchor'] as String? ?? '').trim(),
+      contested: parsed['contested'] as bool? ?? false,
+      focus: (parsed['focus'] as String? ?? '').trim(),
     );
   }
 
@@ -105,9 +116,9 @@ class GeminiService {
           {
             'text': mode == FeedbackMode.guess
                 ? Prompts.guessFeedbackSystem
-                : Prompts.feedbackSystem
-          }
-        ]
+                : Prompts.feedbackSystem,
+          },
+        ],
       },
       'contents': [
         {
@@ -119,14 +130,16 @@ class GeminiService {
                 keyPoints: keyPoints,
                 contested: contested,
                 transcript: transcript,
-              )
-            }
-          ]
-        }
+              ),
+            },
+          ],
+        },
       ],
       'generationConfig': {
         'temperature': 0.7,
-        'thinkingConfig': {'thinkingBudget': 1024},
+        // Ohne Denkpause: die Regeln sind klar, und jede Sekunde Stille vor
+        // dem ersten Wort fühlt sich nach zehn an.
+        'thinkingConfig': {'thinkingBudget': 0},
       },
     };
 
@@ -143,47 +156,176 @@ class GeminiService {
     }
   }
 
-  static const Map<String, dynamic> _extractionSchema = {
+  /// Nachfragen zur Rückmeldung – gestreamt, der Text wächst mit jedem Chunk.
+  /// [ask] ist ein Vertiefungs-Vorschlag oder das, was der Nutzer selbst
+  /// getippt hat.
+  Stream<String> elaborate({
+    required String question,
+    required String transcript,
+    required Feedback feedback,
+    required String corpus,
+    required String ask,
+  }) async* {
+    final trimmed = corpus.length > maxElaborateChars
+        ? corpus.substring(0, maxElaborateChars)
+        : corpus;
+    final body = {
+      'system_instruction': {
+        'parts': [
+          {'text': Prompts.elaborateSystem},
+        ],
+      },
+      'contents': [
+        {
+          'role': 'user',
+          'parts': [
+            {
+              'text': Prompts.elaborateUser(
+                question: question,
+                transcript: transcript,
+                confirmed: feedback.confirmed,
+                gap: feedback.gap,
+                corpus: trimmed,
+                ask: ask,
+              ),
+            },
+          ],
+        },
+      ],
+      'generationConfig': {
+        'temperature': 0.7,
+        'thinkingConfig': {'thinkingBudget': 0},
+      },
+    };
+
+    final buffer = StringBuffer();
+    await for (final chunk in _client.stream(body)) {
+      final text = GeminiClient.textOf(chunk);
+      if (text == null || text.isEmpty) continue;
+      buffer.write(text);
+      yield buffer.toString();
+    }
+
+    if (buffer.isEmpty) {
+      throw GeminiException('Dazu kam nichts zurück.');
+    }
+  }
+
+  static const Map<String, dynamic> _questionSchema = {
     'type': 'OBJECT',
     'properties': {
-      'title': {'type': 'STRING'},
-      'threads': {
+      'question': {'type': 'STRING'},
+      'keyPoints': {
         'type': 'ARRAY',
-        'items': {
-          'type': 'OBJECT',
-          'properties': {
-            'question': {'type': 'STRING'},
-            'keyPoints': {
-              'type': 'ARRAY',
-              'items': {'type': 'STRING'},
-            },
-            'anchor': {'type': 'STRING'},
-            'contested': {'type': 'BOOLEAN'},
-          },
-          'required': ['question', 'keyPoints', 'anchor', 'contested'],
-        },
+        'items': {'type': 'STRING'},
       },
+      'anchor': {'type': 'STRING'},
+      'contested': {'type': 'BOOLEAN'},
+      'focus': {'type': 'STRING'},
     },
-    'required': ['title', 'threads'],
+    'required': ['question', 'keyPoints', 'anchor', 'contested', 'focus'],
   };
+}
+
+/// Wie viele Versuche höchstens in den Prompt wandern. Was länger her ist,
+/// steuert die nächste Frage ohnehin nicht mehr.
+const int historyDepth = 12;
+
+/// Die Erklär-Historie als kompakte Liste für den Prompt.
+///
+/// Absichtlich ohne Transkripte: die sind lang, verrauscht und sagen weniger
+/// darüber, wo der Fokus hin soll, als Fokus-Label und Selbsteinschätzung.
+///
+/// [pending] ist die Frage, die gerade erklärt wird und noch keine
+/// Einschätzung hat – so weiß die vorausgeladene nächste Frage, welchen
+/// Strang sie nicht gleich nochmal anfassen soll.
+String formatHistory(List<Attempt> history, {Question? pending}) {
+  if (history.isEmpty && pending == null) return Prompts.noHistory;
+
+  final recent = history.length > historyDepth
+      ? history.sublist(history.length - historyDepth)
+      : history;
+
+  final lines = recent.map((a) {
+    final parts = <String>[
+      if (a.focus.isNotEmpty) 'Strang: ${a.focus}',
+      'Frage: ${a.question}',
+      'Einschätzung: ${a.rating.label}',
+      if (a.usedEscapeHatch)
+        'Er hat nicht erklärt, sondern sich den Faden zeigen lassen.',
+      if (!a.usedEscapeHatch && a.gap.isNotEmpty)
+        'Ergänzt wurde: ${_shorten(a.gap)}',
+    ];
+    return '- ${parts.join(' | ')}';
+  }).toList();
+
+  if (pending != null) {
+    lines.add(
+      '- ${[
+        if (pending.focus.isNotEmpty) 'Strang: ${pending.focus}',
+        'Frage: ${pending.text}',
+        'Einschätzung: noch offen – wird gerade erklärt'
+      ].join(' | ')}',
+    );
+  }
+  return lines.join('\n');
+}
+
+String _shorten(String text, {int max = 220}) {
+  final flat = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+  return flat.length <= max ? flat : '${flat.substring(0, max)}…';
 }
 
 const String confirmedMarker = '[[CONFIRMED]]';
 const String gapMarker = '[[GAP]]';
+const String moreMarker = '[[MEHR]]';
 
-/// Zerlegt den (auch nur teilweise angekommenen) Antworttext in die beiden
+/// Zerlegt den (auch nur teilweise angekommenen) Antworttext in die drei
 /// Abschnitte. Toleriert fehlende Marker, damit beim Streaming nichts flackert.
 Feedback parseFeedback(String raw) {
   var text = raw;
   final start = text.indexOf(confirmedMarker);
   if (start >= 0) text = text.substring(start + confirmedMarker.length);
 
+  var offers = const <String>[];
+  final moreAt = text.indexOf(moreMarker);
+  if (moreAt >= 0) {
+    offers = text
+        .substring(moreAt + moreMarker.length)
+        .split('\n')
+        .map((l) => l.replaceFirst(RegExp(r'^[\-–•*\d.)\s]+'), '').trim())
+        .where((l) => l.isNotEmpty)
+        .take(3)
+        .toList();
+    text = text.substring(0, moreAt);
+  }
+
   final gapAt = text.indexOf(gapMarker);
   if (gapAt < 0) {
-    return Feedback(confirmed: text.trim(), gap: '');
+    return Feedback(
+      confirmed: _stripPartialMarker(text),
+      gap: '',
+      offers: offers,
+    );
   }
   return Feedback(
     confirmed: text.substring(0, gapAt).trim(),
-    gap: text.substring(gapAt + gapMarker.length).trim(),
+    gap: _stripPartialMarker(text.substring(gapAt + gapMarker.length)),
+    offers: offers,
   );
+}
+
+/// Ein Marker, der erst zur Hälfte angekommen ist („[[ME"), soll nicht kurz
+/// als Text aufblitzen – er wird abgeschnitten, bis er ganz da ist.
+String _stripPartialMarker(String text) {
+  final trimmed = text.trimRight();
+  final open = trimmed.lastIndexOf('[[');
+  if (open >= 0) {
+    final tail = trimmed.substring(open);
+    if (!tail.contains(']]') &&
+        (moreMarker.startsWith(tail) || gapMarker.startsWith(tail))) {
+      return trimmed.substring(0, open).trim();
+    }
+  }
+  return trimmed.trim();
 }

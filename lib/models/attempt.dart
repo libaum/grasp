@@ -1,18 +1,32 @@
 import 'rating.dart';
 
-/// Ein Erklär-Versuch: was gesagt wurde, was die App zurückgemeldet hat,
-/// wie der Nutzer sich selbst eingeschätzt hat.
+/// Ein Erklär-Versuch: was gefragt wurde, was gesagt wurde, was die App
+/// zurückgemeldet hat, wie der Nutzer sich selbst eingeschätzt hat.
+///
+/// Die Kette dieser Versuche ist die **Erklär-Historie** – die zweite Zutat
+/// jeder Fragengenerierung neben dem Corpus. Sie ist der Grund, warum der
+/// Fokus über die Sessions durch den Stoff wandert.
 class Attempt {
   const Attempt({
     required this.at,
+    required this.question,
     required this.transcript,
     required this.confirmed,
     required this.gap,
     required this.rating,
+    this.focus = '',
     this.usedEscapeHatch = false,
   });
 
   final DateTime at;
+
+  /// Die gestellte Frage. Sie existiert sonst nirgends – Fragen werden nicht
+  /// gespeichert, nur ihre Spur hier.
+  final String question;
+
+  /// Kurzes Label des Strangs, den die Frage angefasst hat.
+  final String focus;
+
   final String transcript;
 
   /// Was saß – die Bestätigung der App.
@@ -28,6 +42,8 @@ class Attempt {
 
   Map<String, dynamic> toJson() => {
         'at': at.toIso8601String(),
+        'question': question,
+        'focus': focus,
         'transcript': transcript,
         'confirmed': confirmed,
         'gap': gap,
@@ -37,6 +53,8 @@ class Attempt {
 
   factory Attempt.fromJson(Map<String, dynamic> json) => Attempt(
         at: DateTime.parse(json['at'] as String),
+        question: json['question'] as String? ?? '',
+        focus: json['focus'] as String? ?? '',
         transcript: json['transcript'] as String? ?? '',
         confirmed: json['confirmed'] as String? ?? '',
         gap: json['gap'] as String? ?? '',

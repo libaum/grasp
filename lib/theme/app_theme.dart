@@ -27,7 +27,7 @@ class AppTheme {
 
   /// Die Frage im Loop – das Wichtigste auf dem Bildschirm.
   static TextStyle get question =>
-      light.copyWith(fontSize: 27, color: text, height: 1.35);
+      light.copyWith(fontSize: 25, color: text, height: 1.3);
 
   static TextStyle get title =>
       medium.copyWith(fontSize: 20, color: text, height: 1.25);
@@ -37,8 +37,12 @@ class AppTheme {
 
   static TextStyle get bodyMuted => body.copyWith(color: muted);
 
-  static TextStyle get label => medium
-      .copyWith(fontSize: 11, color: muted, letterSpacing: 1.6, height: 1.2);
+  static TextStyle get label => medium.copyWith(
+        fontSize: 11,
+        color: muted,
+        letterSpacing: 1.6,
+        height: 1.2,
+      );
 
   static TextStyle get caption =>
       regular.copyWith(fontSize: 13, color: muted, height: 1.4);

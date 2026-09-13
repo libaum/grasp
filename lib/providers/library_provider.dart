@@ -1,146 +1,183 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/attempt.dart';
+import '../models/corpus_section.dart';
+import '../models/pending_turn.dart';
 import '../models/rating.dart';
-import '../models/source_ref.dart';
+import '../models/sr_state.dart';
 import '../models/thread.dart';
-import '../models/topic.dart';
 import '../services/scheduler.dart';
 
-/// Alle Themen des Nutzers, als JSON in den SharedPreferences.
+/// Alle Threads des Nutzers, als JSON in den SharedPreferences.
 class LibraryProvider extends ChangeNotifier {
   LibraryProvider(this._prefs) {
     _load();
   }
 
-  static const String storageKey = 'grasp_topics_v1';
+  static const String storageKey = 'grasp_threads_v1';
+
+  /// Der Schlüssel vor der Umstellung auf dynamische Fragen. Wird einmal
+  /// gelesen und dann in Ruhe gelassen.
+  static const String legacyStorageKey = 'grasp_topics_v1';
 
   final SharedPreferences _prefs;
-  List<Topic> _topics = [];
+  List<Thread> _threads = [];
 
-  List<Topic> get topics => List.unmodifiable(_topics);
+  List<Thread> get threads => List.unmodifiable(_threads);
 
-  bool get isEmpty => _topics.isEmpty;
+  bool get isEmpty => _threads.isEmpty;
 
-  int get dueCount =>
-      _topics.fold(0, (sum, topic) => sum + topic.dueCount());
+  /// Wie viele Threads heute dran sind.
+  int get dueCount => _threads.where((t) => t.isReady && t.isDue()).length;
 
-  Topic? topicById(String id) {
-    for (final topic in _topics) {
-      if (topic.id == id) return topic;
+  Thread? threadById(String id) {
+    for (final thread in _threads) {
+      if (thread.id == id) return thread;
     }
     return null;
   }
 
   void _load() {
     final raw = _prefs.getString(storageKey);
-    if (raw == null) return;
+    if (raw == null) {
+      _migrate();
+      return;
+    }
     try {
-      _topics = (jsonDecode(raw) as List<dynamic>)
-          .map((e) => Topic.fromJson(e as Map<String, dynamic>))
+      _threads = (jsonDecode(raw) as List<dynamic>)
+          .map((e) => Thread.fromJson(e as Map<String, dynamic>))
           .toList();
     } on Object catch (e) {
-      debugPrint('grasp: gespeicherte Themen nicht lesbar ($e)');
-      _topics = [];
+      debugPrint('grasp: gespeicherte Threads nicht lesbar ($e)');
+      _threads = [];
     }
+  }
+
+  /// Alte Themen übernehmen: Corpus und Belege werden Startkorpus, die
+  /// Versuche werden zur Erklär-Historie, der Fragen-Pool verfällt.
+  void _migrate() {
+    final raw = _prefs.getString(legacyStorageKey);
+    if (raw == null) return;
+    try {
+      _threads = (jsonDecode(raw) as List<dynamic>)
+          .map((e) => Thread.fromLegacyTopic(e as Map<String, dynamic>))
+          .toList();
+    } on Object catch (e) {
+      debugPrint('grasp: alte Themen nicht übernehmbar ($e)');
+      _threads = [];
+      return;
+    }
+    unawaited(_save());
   }
 
   Future<void> _save() async {
     await _prefs.setString(
       storageKey,
-      jsonEncode(_topics.map((t) => t.toJson()).toList()),
+      jsonEncode(_threads.map((t) => t.toJson()).toList()),
     );
   }
 
-  Future<void> addTopic(Topic topic) async {
-    _topics = [topic, ..._topics];
+  Future<void> addThread(Thread thread) async {
+    _threads = [thread, ..._threads];
     await _save();
     notifyListeners();
   }
 
-  /// Trägt die Zusammenhänge zu einem schon gespeicherten Thema nach.
-  /// Das Briefing liegt in der Bibliothek, bevor extrahiert wird – sonst wäre
-  /// es weg, wenn der Nutzer zwischendrin rausgeht.
-  Future<void> setThreads(String topicId, List<Thread> threads) async {
-    final topic = topicById(topicId);
-    if (topic == null) return;
-    _replace(topic.copyWith(threads: threads));
+  Future<void> deleteThread(String threadId) async {
+    _threads = _threads.where((t) => t.id != threadId).toList();
     await _save();
     notifyListeners();
   }
 
-  /// Schreibt den Corpus eines Themas fort. Gebraucht wird das, wenn ein
-  /// Briefing abreißt: der halbe Text wird gesichert und als unfertig
-  /// markiert, ein zweiter Anlauf ersetzt ihn dann komplett.
-  Future<void> setCorpus(
-    String topicId, {
-    required String corpus,
+  /// Den Startkorpus fortschreiben. Gebraucht wird das, wenn ein Briefing
+  /// abreißt: der halbe Text wird gesichert und als unfertig markiert, ein
+  /// zweiter Anlauf ersetzt ihn dann komplett.
+  Future<void> setStartSection(
+    String threadId, {
+    required CorpusSection section,
     required bool complete,
-    List<SourceRef>? sources,
+    String? title,
   }) async {
-    final topic = topicById(topicId);
-    if (topic == null) return;
-    _replace(topic.copyWith(
-      corpus: corpus,
-      sources: sources,
-      corpusComplete: complete,
-    ));
+    final thread = threadById(threadId);
+    if (thread == null) return;
+    final rest = thread.sections.skip(1).toList();
+    _replace(
+      thread.copyWith(
+        title: title,
+        sections: [section, ...rest],
+        corpusComplete: complete,
+      ),
+    );
     await _save();
     notifyListeners();
   }
 
-  Future<void> deleteTopic(String topicId) async {
-    _topics = _topics.where((t) => t.id != topicId).toList();
+  /// Ein angenommenes Zoom-Angebot: der Corpus wächst, statt dass ein neues
+  /// Thema entsteht.
+  Future<void> appendSection(String threadId, CorpusSection section) async {
+    final thread = threadById(threadId);
+    if (thread == null) return;
+    _replace(thread.copyWith(sections: [...thread.sections, section]));
     await _save();
     notifyListeners();
   }
 
-  /// Selbsteinschätzung verbuchen: Versuch anhängen, nächste Fälligkeit setzen.
-  Future<void> applyRating({
-    required String topicId,
-    required String threadId,
-    required Rating rating,
-    required Attempt attempt,
+  /// Einen Erklär-Versuch in die Historie schreiben. Sie steuert, was als
+  /// Nächstes gefragt wird – deshalb landet sie sofort auf der Platte.
+  Future<void> recordAttempt(String threadId, Attempt attempt) async {
+    final thread = threadById(threadId);
+    if (thread == null) return;
+    _replace(thread.copyWith(history: [...thread.history, attempt]));
+    await _save();
+    notifyListeners();
+  }
+
+  /// Am Sessionende: die Wiedervorlage des Threads fortschreiben. [from] ist
+  /// der Zustand vom Sessionbeginn – wer die Session nach dem angebotenen
+  /// Ende noch einmal beendet, schreibt denselben Tag fort, nicht den
+  /// eben erst fortgeschriebenen.
+  Future<void> applySessionRating(
+    String threadId,
+    Rating rating, {
+    required SrState from,
   }) async {
-    final topic = topicById(topicId);
-    if (topic == null) return;
-
-    final threads = topic.threads.map((thread) {
-      if (thread.id != threadId) return thread;
-      return thread.copyWith(
-        sr: nextSrState(thread.sr, rating),
-        history: [...thread.history, attempt],
-      );
-    }).toList();
-
-    _replace(topic.copyWith(threads: threads));
+    final thread = threadById(threadId);
+    if (thread == null) return;
+    _replace(thread.copyWith(sr: nextSrState(from, rating)));
     await _save();
     notifyListeners();
   }
 
-  Future<void> deleteThread(String topicId, String threadId) async {
-    final topic = topicById(topicId);
-    if (topic == null) return;
-    final threads =
-        topic.threads.where((t) => t.id != threadId).toList();
-    _replace(topic.copyWith(threads: threads));
+  /// Den angefangenen Zug festhalten – oder mit null löschen, wenn die
+  /// Session sauber zu Ende ging. Wer die App mittendrin zumacht, findet
+  /// beim Zurückkommen dieselbe Frage und dieselbe Rückmeldung wieder.
+  Future<void> setPending(String threadId, PendingTurn? pending) async {
+    final thread = threadById(threadId);
+    if (thread == null) return;
+    _replace(
+      pending == null
+          ? thread.copyWith(clearPending: true)
+          : thread.copyWith(pending: pending),
+    );
     await _save();
     notifyListeners();
   }
 
-  Thread? threadById(String topicId, String threadId) {
-    final topic = topicById(topicId);
-    if (topic == null) return null;
-    for (final thread in topic.threads) {
-      if (thread.id == threadId) return thread;
-    }
-    return null;
+  /// Titel nachziehen – etwa wenn er für eingefügten Text erst im
+  /// Hintergrund geschrieben wird.
+  Future<void> renameThread(String threadId, String title) async {
+    final thread = threadById(threadId);
+    if (thread == null || title.trim().isEmpty) return;
+    _replace(thread.copyWith(title: title.trim()));
+    await _save();
+    notifyListeners();
   }
 
-  void _replace(Topic updated) {
-    _topics = _topics.map((t) => t.id == updated.id ? updated : t).toList();
+  void _replace(Thread updated) {
+    _threads = _threads.map((t) => t.id == updated.id ? updated : t).toList();
   }
 }

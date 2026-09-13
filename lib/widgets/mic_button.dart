@@ -30,24 +30,24 @@ class MicButton extends StatelessWidget {
         onTap: enabled ? onTap : null,
         behavior: HitTestBehavior.opaque,
         child: SizedBox(
-          width: 132,
-          height: 132,
+          width: 104,
+          height: 104,
           child: Stack(
             alignment: Alignment.center,
             children: [
               if (isRecording)
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 120),
-                  width: 96 + 44 * min(1.0, level),
-                  height: 96 + 44 * min(1.0, level),
+                  width: 80 + 24 * min(1.0, level),
+                  height: 80 + 24 * min(1.0, level),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: AppTheme.thread.withValues(alpha: 0.10),
                   ),
                 ),
               Container(
-                width: 92,
-                height: 92,
+                width: 76,
+                height: 76,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: isRecording ? AppTheme.thread : AppTheme.surfaceHigh,
@@ -58,8 +58,9 @@ class MicButton extends StatelessWidget {
                 ),
                 child: Icon(
                   isRecording ? Icons.stop_rounded : Icons.mic_none_rounded,
-                  size: 34,
-                  color: isRecording ? AppTheme.bg : color.withValues(alpha: 0.9),
+                  size: 30,
+                  color:
+                      isRecording ? AppTheme.bg : color.withValues(alpha: 0.9),
                 ),
               ),
             ],

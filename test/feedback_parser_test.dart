@@ -10,7 +10,8 @@ void main() {
 
   test('beide Abschnitte werden getrennt', () {
     final f = parseFeedback(
-        '[[CONFIRMED]]\nDas saß.\n[[GAP]]\nEin Faden fehlt noch: die Rolle X.');
+      '[[CONFIRMED]]\nDas saß.\n[[GAP]]\nEin Faden fehlt noch: die Rolle X.',
+    );
     expect(f.confirmed, 'Das saß.');
     expect(f.gap, 'Ein Faden fehlt noch: die Rolle X.');
   });
@@ -27,5 +28,28 @@ void main() {
     final f = parseFeedback('[[CONFIRMED]]\nDas saß.\n[[GA');
     expect(f.gap, isEmpty);
     expect(f.confirmed, contains('Das saß.'));
+  });
+
+  test('die Vertiefungen hinter [[MEHR]] werden zu Angeboten', () {
+    final f = parseFeedback(
+      '[[CONFIRMED]]\nDas saß.\n[[GAP]]\nDazu kommt Y.\n'
+      '[[MEHR]]\nDie Rolle von Z\n- Warum Y kippte\n\nDer Goldstandard',
+    );
+    expect(f.gap, 'Dazu kommt Y.');
+    expect(f.offers, ['Die Rolle von Z', 'Warum Y kippte', 'Der Goldstandard']);
+  });
+
+  test('halb angekommener Mehr-Marker landet nicht in der Lücke', () {
+    final f = parseFeedback(
+      '[[CONFIRMED]]\nDas saß.\n[[GAP]]\nDazu kommt Y.\n[[ME',
+    );
+    expect(f.gap, 'Dazu kommt Y.');
+    expect(f.offers, isEmpty);
+  });
+
+  test('ohne [[MEHR]] gibt es keine Angebote, aber die Lücke bleibt', () {
+    final f = parseFeedback('[[CONFIRMED]]\nDas saß.\n[[GAP]]\nDazu kommt Y.');
+    expect(f.gap, 'Dazu kommt Y.');
+    expect(f.offers, isEmpty);
   });
 }

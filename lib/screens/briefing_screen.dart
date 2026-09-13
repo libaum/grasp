@@ -4,44 +4,49 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 
+import '../models/corpus_section.dart';
 import '../models/source_ref.dart';
-import '../models/topic.dart';
+import '../models/thread.dart';
 import '../providers/library_provider.dart';
 import '../services/discovery_service.dart';
-import '../services/gemini_service.dart';
+import '../services/gemini_client.dart' show GeminiException;
 import '../theme/app_theme.dart';
+import '../widgets/error_block.dart';
+import '../widgets/primary_button.dart';
 import '../widgets/source_list.dart';
 import 'session_screen.dart';
 
-/// Erzeugt den Stoff zu einem gewählten Thema. Im Lese-Modus läuft der Text
-/// sichtbar ein; im Blind-Modus bleibt er verborgen, sonst hätte man gelesen,
-/// was man erraten sollte.
+/// Schreibt den Startkorpus zu dem, was der Nutzer eingeworfen hat. Im
+/// Lese-Modus läuft der Text sichtbar ein; im Blind-Modus bleibt er verborgen,
+/// sonst hätte man gelesen, was man erraten sollte.
 ///
-/// Sobald der Text steht, liegt er als Thema in der Bibliothek – noch ohne
-/// Zusammenhänge. Wer zwischendrin rausgeht, findet das Thema wieder und
-/// kommt mit [BriefingScreen.resume] genau hierher zurück.
+/// Sobald das erste Wort da ist, liegt der Thread in der Bibliothek. Wer
+/// zwischendrin rausgeht, findet ihn wieder und kommt mit
+/// [BriefingScreen.resume] genau hierher zurück.
 class BriefingScreen extends StatefulWidget {
-  const BriefingScreen({
-    super.key,
-    required this.title,
-    required this.blind,
-    this.parentTopicId,
-  }) : topicId = null;
+  const BriefingScreen({super.key, required this.input, required this.blind})
+      : threadId = null;
 
-  /// Ein schon geschriebenes Briefing wieder aufnehmen: nichts neu
+  /// Einen schon geschriebenen Startkorpus wieder aufnehmen: nichts neu
   /// generieren, nur zeigen (bzw. im Blind-Modus direkt weiter).
-  BriefingScreen.resume(Topic topic, {super.key})
-      : title = topic.title,
-        blind = topic.blind,
-        parentTopicId = topic.parentTopicId,
-        topicId = topic.id;
+  BriefingScreen.resume(Thread thread, {super.key})
+      // Die Startsektion trägt die ursprüngliche Eingabe – ein zweiter
+      // Anlauf schneidet dann wieder so, wie der Nutzer gefragt hat, und
+      // nicht neu um den Titel herum.
+      : input = thread.sections.isEmpty
+            ? thread.title
+            : thread.sections.first.title,
+        blind = thread.blind,
+        threadId = thread.id;
 
-  final String title;
+  /// Was der Nutzer eingeworfen hat – eine Absicht oder eine Frage. Bis der
+  /// Titel aus dem Text kommt, steht das hier oben.
+  final String input;
+
   final bool blind;
-  final String? parentTopicId;
 
-  /// Gesetzt, wenn das Thema schon in der Bibliothek liegt.
-  final String? topicId;
+  /// Gesetzt, wenn der Thread schon in der Bibliothek liegt.
+  final String? threadId;
 
   @override
   State<BriefingScreen> createState() => _BriefingScreenState();
@@ -52,10 +57,11 @@ class _BriefingScreenState extends State<BriefingScreen>
   final _scrollController = ScrollController();
 
   StreamSubscription<BriefingUpdate>? _sub;
+  String _title = '';
   String _text = '';
   List<SourceRef> _sources = [];
   bool _writing = true;
-  bool _preparing = false;
+  bool _starting = false;
   String? _error;
 
   /// Der Text steht ganz da. Ein abgerissenes Briefing hört mitten im Satz
@@ -66,35 +72,44 @@ class _BriefingScreenState extends State<BriefingScreen>
   /// App lohnt sich ein zweiter Anlauf von allein.
   bool _retryable = false;
 
-  /// Die id des gespeicherten Themas – erst nach dem Schreiben gesetzt,
+  /// Die id des gespeicherten Threads – erst nach dem ersten Wort gesetzt,
   /// bei [BriefingScreen.resume] von Anfang an.
-  String? _topicId;
+  String? _threadId;
+
+  /// Seit dem letzten Speichern ist Text dazugekommen. Ein wieder
+  /// aufgenommener, fertiger Thread wird sonst beim Start nochmal
+  /// geschrieben, ohne dass sich etwas geändert hätte.
+  bool _dirty = false;
+
+  String get _heading => _title.isEmpty ? widget.input : _title;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _topicId = widget.topicId;
-    if (_topicId == null) {
+    _threadId = widget.threadId;
+    _title = widget.threadId == null ? '' : widget.input;
+    if (_threadId == null) {
       _write();
     } else {
       _restore();
     }
   }
 
-  /// Das gespeicherte Briefing zeigen, statt Kontingent für einen Text
+  /// Den gespeicherten Startkorpus zeigen, statt Kontingent für einen Text
   /// auszugeben, den wir schon haben.
   void _restore() {
-    final topic = context.read<LibraryProvider>().topicById(_topicId!);
-    if (topic == null) {
-      // Das Thema ist zwischendurch gelöscht worden – dann eben neu.
-      _topicId = null;
+    final thread = context.read<LibraryProvider>().threadById(_threadId!);
+    if (thread == null) {
+      // Der Thread ist zwischendurch gelöscht worden – dann eben neu.
+      _threadId = null;
       _write();
       return;
     }
-    _text = topic.corpus;
-    _sources = topic.sources;
-    _complete = topic.corpusComplete;
+    _title = thread.title;
+    _text = thread.corpus;
+    _sources = thread.sources;
+    _complete = thread.corpusComplete;
     _writing = false;
 
     // Ein abgerissenes Briefing wird nicht stillschweigend als Stoff
@@ -116,7 +131,7 @@ class _BriefingScreenState extends State<BriefingScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
-    if (!_retryable || _writing || _preparing) return;
+    if (!_retryable || _writing || _starting) return;
     if (_complete) {
       _startSession();
     } else {
@@ -141,10 +156,12 @@ class _BriefingScreenState extends State<BriefingScreen>
       _text = '';
     });
 
-    _sub = context.read<DiscoveryService>().writeBriefing(widget.title).listen(
+    _sub = context.read<DiscoveryService>().writeBriefing(widget.input).listen(
       (update) {
         if (!mounted) return;
+        _dirty = true;
         setState(() {
+          _title = update.title;
           _text = update.text;
           _sources = update.sources;
         });
@@ -175,89 +192,103 @@ class _BriefingScreenState extends State<BriefingScreen>
     );
   }
 
-  /// Der Text kommt sofort in die Bibliothek – noch ohne Zusammenhänge. Ein
-  /// Briefing kostet Kontingent und Wartezeit; es darf nicht verloren gehen,
-  /// nur weil jemand die App zuklappt. [complete] sagt, ob der Text
-  /// zu Ende geschrieben ist.
+  /// Der Text kommt sofort in die Bibliothek. Ein Briefing kostet Kontingent
+  /// und Wartezeit; es darf nicht verloren gehen, nur weil jemand die App
+  /// zuklappt. [complete] sagt, ob der Text zu Ende geschrieben ist.
   Future<void> _persist({required bool complete}) async {
     if (_text.isEmpty || !mounted) return;
+    if (_threadId != null && !_dirty) return;
+    _dirty = false;
     final library = context.read<LibraryProvider>();
+    final now = DateTime.now();
 
-    if (_topicId == null) {
-      final topic = Topic(
-        id: const Uuid().v4(),
-        title: widget.title,
-        corpus: _text,
-        createdAt: DateTime.now(),
-        threads: const [],
-        source: TopicSource.generated,
-        sources: _sources,
-        parentTopicId: widget.parentTopicId,
-        blind: widget.blind,
-        corpusComplete: complete,
+    if (_threadId == null) {
+      final id = const Uuid().v4();
+      await library.addThread(
+        Thread(
+          id: id,
+          title: _heading,
+          createdAt: now,
+          source: ThreadSource.generated,
+          blind: widget.blind,
+          corpusComplete: complete,
+          sections: [
+            CorpusSection(
+              id: '$id-start',
+              title: widget.input,
+              text: _text,
+              addedAt: now,
+              sources: _sources,
+            ),
+          ],
+        ),
       );
-      await library.addTopic(topic);
-      _topicId = topic.id;
+      _threadId = id;
       return;
     }
     // Der zweite Anlauf ersetzt den halben Text von vorher.
-    await library.setCorpus(
-      _topicId!,
-      corpus: _text,
+    await library.setStartSection(
+      _threadId!,
+      title: _heading,
       complete: complete,
-      sources: _sources,
+      section: CorpusSection(
+        id: '${_threadId!}-start',
+        title: widget.input,
+        text: _text,
+        addedAt: now,
+        sources: _sources,
+      ),
     );
   }
 
-  /// Aus dem Briefing wird der Corpus – ab hier ist alles wie bei eingefügtem
-  /// Text: Zusammenhänge extrahieren, nachtragen, Loop starten.
+  /// Aus dem Briefing wird der Corpus. Extrahiert wird nichts mehr – die
+  /// erste Frage entsteht in der Session, aus genau diesem Text.
   Future<void> _startSession() async {
-    if (_preparing || !_complete) return;
+    if (_starting || !_complete) return;
     setState(() {
-      _preparing = true;
+      _starting = true;
       _error = null;
       _retryable = false;
     });
 
-    final library = context.read<LibraryProvider>();
-    final gemini = context.read<GeminiService>();
-
     try {
       await _persist(complete: true);
-      final extraction = await gemini.extract(_text);
       if (!mounted) return;
-
-      final topicId = _topicId!;
-      await library.setThreads(topicId, extraction.threads);
-      if (!mounted) return;
-
+      final threadId = _threadId;
+      if (threadId == null) {
+        // Kein Text angekommen, also kein Thread – daraus lässt sich nichts
+        // fragen. Neu schreiben statt abstürzen.
+        throw GeminiException(
+          'Dazu kam kein Text zurück. Versuch es nochmal oder anders.',
+        );
+      }
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => SessionScreen(topicId: topicId)),
+        MaterialPageRoute(builder: (_) => SessionScreen(threadId: threadId)),
       );
     } on Object catch (e) {
       if (!mounted) return;
       setState(() {
         _error = e.toString();
         _retryable = e is GeminiException && e.retryable;
-        _preparing = false;
+        _starting = false;
       });
     }
   }
 
   /// Der Knopf unter einer Fehlermeldung: zurück an die Stelle, an der es
-  /// hakte – neu schreiben, oder die Fäden nochmal suchen.
-  void _retry() => _complete ? _startSession() : _write();
+  /// hakte. Ohne gespeicherten Thread gibt es nichts zu starten – dann neu.
+  void _retry() => _complete && _threadId != null ? _startSession() : _write();
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.blind ? 'Gleich geht\'s los' : 'Zum Lesen',
-            style: AppTheme.title.copyWith(fontSize: 17)),
+        title: Text(
+          widget.blind ? 'Gleich geht\'s los' : 'Zum Lesen',
+          style: AppTheme.title.copyWith(fontSize: 17),
+        ),
       ),
-      body: SafeArea(
-        child: widget.blind ? _buildBlind() : _buildReading(),
-      ),
+      body: SafeArea(child: widget.blind ? _buildBlind() : _buildReading()),
     );
   }
 
@@ -269,7 +300,7 @@ class _BriefingScreenState extends State<BriefingScreen>
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(
-              widget.title,
+              _heading,
               textAlign: TextAlign.center,
               style: AppTheme.question.copyWith(fontSize: 22),
             ),
@@ -279,15 +310,14 @@ class _BriefingScreenState extends State<BriefingScreen>
                 width: 18,
                 height: 18,
                 child: CircularProgressIndicator(
-                    strokeWidth: 1.8, color: AppTheme.thread),
+                  strokeWidth: 1.8,
+                  color: AppTheme.thread,
+                ),
               ),
               const SizedBox(height: 18),
-              Text(
-                _preparing ? 'Ich such die Fäden …' : 'Ich lese mich ein …',
-                style: AppTheme.bodyMuted,
-              ),
+              Text('Ich lese mich ein …', style: AppTheme.bodyMuted),
             ] else
-              _ErrorBlock(message: _error!, onRetry: _retry),
+              ErrorBlock(message: _error!, onRetry: _retry),
           ],
         ),
       ),
@@ -304,7 +334,7 @@ class _BriefingScreenState extends State<BriefingScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(widget.title, style: AppTheme.question),
+                Text(_heading, style: AppTheme.question),
                 const SizedBox(height: 24),
                 if (_text.isEmpty && _error == null)
                   Row(
@@ -313,11 +343,15 @@ class _BriefingScreenState extends State<BriefingScreen>
                         width: 14,
                         height: 14,
                         child: CircularProgressIndicator(
-                            strokeWidth: 1.6, color: AppTheme.thread),
+                          strokeWidth: 1.6,
+                          color: AppTheme.thread,
+                        ),
                       ),
                       const SizedBox(width: 12),
-                      Text('Ich schreib dir was auf …',
-                          style: AppTheme.bodyMuted),
+                      Text(
+                        'Ich schreib dir was auf …',
+                        style: AppTheme.bodyMuted,
+                      ),
                     ],
                   ),
                 Text(_text, style: AppTheme.body),
@@ -327,7 +361,7 @@ class _BriefingScreenState extends State<BriefingScreen>
                 ],
                 if (_error != null) ...[
                   const SizedBox(height: 20),
-                  _ErrorBlock(message: _error!, onRetry: _retry),
+                  ErrorBlock(message: _error!, onRetry: _retry),
                 ],
               ],
             ),
@@ -335,72 +369,11 @@ class _BriefingScreenState extends State<BriefingScreen>
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-          child: _ReadyButton(
-            enabled: !_writing && !_preparing && _complete,
-            label: _preparing ? 'Ich such die Fäden …' : 'Gelesen – frag mich',
-            onPressed: _startSession,
+          child: PrimaryButton(
+            label: 'Gelesen – frag mich',
+            onPressed:
+                !_writing && !_starting && _complete ? _startSession : null,
           ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ReadyButton extends StatelessWidget {
-  const _ReadyButton({
-    required this.enabled,
-    required this.label,
-    required this.onPressed,
-  });
-
-  final bool enabled;
-  final String label;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: enabled ? AppTheme.thread : AppTheme.surfaceHigh,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: enabled ? onPressed : null,
-        child: Container(
-          height: 54,
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: AppTheme.medium.copyWith(
-              fontSize: 15,
-              color: enabled ? AppTheme.bg : AppTheme.faint,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ErrorBlock extends StatelessWidget {
-  const _ErrorBlock({required this.message, required this.onRetry});
-
-  final String message;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          message,
-          textAlign: TextAlign.center,
-          style: AppTheme.caption
-              .copyWith(color: Theme.of(context).colorScheme.error),
-        ),
-        TextButton(
-          onPressed: onRetry,
-          child: Text('Nochmal versuchen',
-              style: AppTheme.body.copyWith(color: AppTheme.thread)),
         ),
       ],
     );

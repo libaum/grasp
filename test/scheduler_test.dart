@@ -11,8 +11,11 @@ void main() {
   });
 
   test('"nochmal" hält den Zusammenhang in derselben Session', () {
-    final next = nextSrState(SrState.fresh(today: today), Rating.again,
-        today: today);
+    final next = nextSrState(
+      SrState.fresh(today: today),
+      Rating.again,
+      today: today,
+    );
     expect(next.intervalDays, 0);
     expect(next.isDue(today: today), isTrue);
     expect(next.ease, closeTo(2.1, 1e-9));
@@ -33,8 +36,7 @@ void main() {
   });
 
   test('"wackelig" wächst langsamer als "saß gut"', () {
-    final start = SrState(
-        dueDate: today, intervalDays: 10, ease: 2.3, reps: 3);
+    final start = SrState(dueDate: today, intervalDays: 10, ease: 2.3, reps: 3);
     final shaky = nextSrState(start, Rating.shaky, today: today);
     final solid = nextSrState(start, Rating.solid, today: today);
     expect(shaky.intervalDays, lessThan(solid.intervalDays));
@@ -59,5 +61,24 @@ void main() {
     sr = nextSrState(sr, Rating.again, today: today);
     sr = nextSrState(sr, Rating.solid, today: today);
     expect(sr.reps, 2);
+  });
+
+  _sessionRating();
+}
+
+void _sessionRating() {
+  group('sessionRating', () {
+    test('nimmt die wackeligste Einschätzung der Session', () {
+      expect(
+        sessionRating([Rating.solid, Rating.shaky, Rating.solid]),
+        Rating.shaky,
+      );
+      expect(sessionRating([Rating.shaky, Rating.again]), Rating.again);
+      expect(sessionRating([Rating.solid, Rating.solid]), Rating.solid);
+    });
+
+    test('ohne Einschätzung ändert sich nichts', () {
+      expect(sessionRating(const []), isNull);
+    });
   });
 }

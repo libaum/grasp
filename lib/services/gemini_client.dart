@@ -91,6 +91,11 @@ class GeminiClient {
   /// Wartezeit vor dem zweiten Anlauf nach einem Verbindungsabbruch.
   static const Duration _retryDelay = Duration(seconds: 2);
 
+  /// Länger wartet kein Aufruf auf eine Antwort bzw. das erste Byte. Ohne
+  /// Deckel hängt ein toter Socket, bis das Betriebssystem aufgibt – und der
+  /// Nutzer starrt minutenlang auf einen Spinner.
+  static const Duration requestTimeout = Duration(seconds: 45);
+
   final Map<String, _Cooldown> _cooldowns = {};
   Map<String, String> get _headers => {
         'Content-Type': 'application/json',
@@ -146,14 +151,19 @@ class GeminiClient {
     final minutes = free.difference(now).inMinutes;
     if (minutes <= 1) {
       return GeminiException(
-          'Das Kontingent ist gerade aufgebraucht. Gleich nochmal.');
+        'Das Kontingent ist gerade aufgebraucht. Gleich nochmal.',
+      );
     }
     if (minutes < 90) {
-      return GeminiException('Das Kontingent ist gerade aufgebraucht – '
-          'in etwa $minutes Minuten geht es weiter.');
+      return GeminiException(
+        'Das Kontingent ist gerade aufgebraucht – '
+        'in etwa $minutes Minuten geht es weiter.',
+      );
     }
-    return GeminiException('Das Tageskontingent ist aufgebraucht. '
-        'Morgen geht es weiter.');
+    return GeminiException(
+      'Das Tageskontingent ist aufgebraucht. '
+      'Morgen geht es weiter.',
+    );
   }
 
   /// Ein abgerissener Socket ist kein Fehler des Modells. Meist steckt
@@ -186,8 +196,10 @@ class GeminiClient {
 
   void requireKey() {
     if (!_keys.hasGemini) {
-      throw GeminiException('Kein Gemini-Schlüssel hinterlegt. Trag ihn unter '
-          'Schlüssel ein.');
+      throw GeminiException(
+        'Kein Gemini-Schlüssel hinterlegt. Trag ihn unter '
+        'Schlüssel ein.',
+      );
     }
   }
 
@@ -199,11 +211,15 @@ class GeminiClient {
   }) async {
     requireKey();
     for (final model in _ordered(chain)) {
-      final res = await _connected(() => _client.post(
-            _uri(model, 'generateContent'),
-            headers: _headers,
-            body: jsonEncode(body),
-          ));
+      final res = await _connected(
+        () => _client
+            .post(
+              _uri(model, 'generateContent'),
+              headers: _headers,
+              body: jsonEncode(body),
+            )
+            .timeout(requestTimeout),
+      );
       if (res.statusCode == 200) {
         _sawSuccess(model);
         return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
@@ -224,25 +240,28 @@ class GeminiClient {
     required Map<String, dynamic> schema,
     double temperature = 0.4,
     ModelChain chain = ModelChain.quick,
+    int? thinkingBudget,
   }) async {
     final response = await post({
       'system_instruction': {
         'parts': [
-          {'text': systemInstruction}
-        ]
+          {'text': systemInstruction},
+        ],
       },
       'contents': [
         {
           'role': 'user',
           'parts': [
-            {'text': prompt}
-          ]
-        }
+            {'text': prompt},
+          ],
+        },
       ],
       'generationConfig': {
         'temperature': temperature,
         'responseMimeType': 'application/json',
         'responseSchema': schema,
+        if (thinkingBudget != null)
+          'thinkingConfig': {'thinkingBudget': thinkingBudget},
       },
     }, chain: chain);
 
@@ -267,12 +286,18 @@ class GeminiClient {
     for (final model in _ordered(chain)) {
       // Der Request wird im Closure gebaut: ein abgeschickter ist
       // finalisiert und lässt sich kein zweites Mal senden.
-      final res = await _connected(() => _client.send(
-            http.Request(
-                'POST', _uri(model, 'streamGenerateContent', sse: true))
-              ..headers.addAll(_headers)
-              ..body = jsonEncode(body),
-          ));
+      final res = await _connected(
+        () => _client
+            .send(
+              http.Request(
+                'POST',
+                _uri(model, 'streamGenerateContent', sse: true),
+              )
+                ..headers.addAll(_headers)
+                ..body = jsonEncode(body),
+            )
+            .timeout(requestTimeout),
+      );
       if (res.statusCode == 200) {
         _sawSuccess(model);
         open = res;

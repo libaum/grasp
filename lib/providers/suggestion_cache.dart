@@ -61,34 +61,53 @@ class SuggestionCache extends ChangeNotifier {
   Future<void> _save() async {
     await _prefs.setString(
       storageKey,
-      jsonEncode(_byCategory.map(
-        (category, list) =>
-            MapEntry(category, list.map((s) => s.toJson()).toList()),
-      )),
+      jsonEncode(
+        _byCategory.map(
+          (category, list) =>
+              MapEntry(category, list.map((s) => s.toJson()).toList()),
+        ),
+      ),
     );
     await _prefs.setString(seenStorageKey, jsonEncode(_seen));
   }
 
-  /// Die gemerkten Vorschläge, oder null wenn zu dieser Kategorie noch nichts
-  /// erzeugt wurde.
-  List<TopicSuggestion>? forCategory(String category) =>
-      _byCategory[category] == null
-          ? null
-          : List.unmodifiable(_byCategory[category]!);
+  /// Konkrete und große Vorschläge liegen getrennt. Der Schlüssel für
+  /// „konkret" bleibt der nackte Kategoriename, damit Gemerktes von vor der
+  /// Umstellung weiter gilt.
+  static String _key(String category, SuggestionScope scope) =>
+      scope == SuggestionScope.broad ? '$category|broad' : category;
+
+  /// Die gemerkten Vorschläge, oder null wenn zu dieser Kategorie in dieser
+  /// Größe noch nichts erzeugt wurde.
+  List<TopicSuggestion>? forCategory(
+    String category, {
+    SuggestionScope scope = SuggestionScope.specific,
+  }) {
+    final list = _byCategory[_key(category, scope)];
+    return list == null ? null : List.unmodifiable(list);
+  }
 
   /// Alle Titel, die zu dieser Kategorie schon mal vorgeschlagen wurden – auch
   /// aus früheren Runden. Damit liefert „Andere Vorschläge" wirklich Neues.
-  List<String> seenTitles(String category) =>
-      List.unmodifiable(_seen[category] ?? const []);
+  List<String> seenTitles(
+    String category, {
+    SuggestionScope scope = SuggestionScope.specific,
+  }) =>
+      List.unmodifiable(_seen[_key(category, scope)] ?? const []);
 
-  Future<void> put(String category, List<TopicSuggestion> suggestions) async {
-    _byCategory[category] = suggestions;
+  Future<void> put(
+    String category,
+    List<TopicSuggestion> suggestions, {
+    SuggestionScope scope = SuggestionScope.specific,
+  }) async {
+    final key = _key(category, scope);
+    _byCategory[key] = suggestions;
 
-    final seen = [...?_seen[category]];
+    final seen = [...?_seen[key]];
     for (final suggestion in suggestions) {
       if (!seen.contains(suggestion.title)) seen.add(suggestion.title);
     }
-    _seen[category] = seen.length > maxSeenPerCategory
+    _seen[key] = seen.length > maxSeenPerCategory
         ? seen.sublist(seen.length - maxSeenPerCategory)
         : seen;
 
@@ -98,10 +117,15 @@ class SuggestionCache extends ChangeNotifier {
 
   /// Ein angefangenes Thema verschwindet aus den Vorschlägen – es liegt ab
   /// jetzt in der Bibliothek.
-  Future<void> remove(String category, String title) async {
-    final list = _byCategory[category];
+  Future<void> remove(
+    String category,
+    String title, {
+    SuggestionScope scope = SuggestionScope.specific,
+  }) async {
+    final key = _key(category, scope);
+    final list = _byCategory[key];
     if (list == null) return;
-    _byCategory[category] = list.where((s) => s.title != title).toList();
+    _byCategory[key] = list.where((s) => s.title != title).toList();
     await _save();
     notifyListeners();
   }

@@ -38,3 +38,19 @@ SrState nextSrState(SrState current, Rating rating, {DateTime? today}) {
     reps: current.reps + 1,
   );
 }
+
+/// Die Einschätzung, mit der eine ganze Session verbucht wird: die
+/// schlechteste des Tages.
+///
+/// Die Wiedervorlage hängt am Thread, in einer Session fallen aber mehrere
+/// Selbsteinschätzungen an. Wer bei einem von vier Strängen „nochmal" sagt,
+/// ist mit dem Thema nicht durch – also zählt der wackeligste Punkt, nicht
+/// der Durchschnitt. Ohne Einschätzung (nur reingeschaut) ändert sich nichts.
+Rating? sessionRating(List<Rating> ratings) {
+  if (ratings.isEmpty) return null;
+  var worst = Rating.solid;
+  for (final r in ratings) {
+    if (r.index < worst.index) worst = r;
+  }
+  return worst;
+}
