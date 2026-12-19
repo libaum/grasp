@@ -12,6 +12,11 @@ dependencies:
   cupertino_icons: ^1.0.8
   provider: ^6.1.5+1
   shared_preferences: ^2.5.5
+  path_provider: ">=2.1.5 <2.1.6"
+  # Die neueren Plattform-Implementierungen ziehen JNI/objective_c nach und
+  # verlangen Flutter 3.47 – für eine Verzeichnisabfrage zu viel.
+  path_provider_android: ">=2.2.0 <2.3.0"
+  path_provider_foundation: ">=2.4.0 <2.5.0"
   uuid: ^4.6.0
   intl: ^0.20.2
   flutter_animate: ^4.5.2

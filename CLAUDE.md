@@ -138,9 +138,18 @@ eine Frage kam; Nachfragen (`elaborate`) stützen sich auf genau dieses Kapitel
 (`Thread.contextFor`). Zoom-Angebote gibt es bei Büchern nicht – ein Buch hat
 seinen Stoff.
 
-Bekannte Grenze: der Buchtext liegt wie alles andere in `shared_preferences`
-und wird bei jedem Speichern mitgeschrieben. Für ein paar Bücher geht das,
-für eine Bibliothek braucht es eigenen Speicher.
+Die Kapiteltexte liegen **nicht** im Thread-Index (`grasp_threads_v1`, wird
+bei jeder Einschätzung neu geschrieben), sondern im `CorpusStore`
+(`lib/services/corpus_store/`): auf dem Gerät eine Datei pro Buch
+(`FileCorpusStore`, App-Verzeichnis `corpus/`), im Browser ein eigener
+Schlüssel `grasp_corpus_v1_<id>` (`PrefsCorpusStore`). Geschrieben wird nur
+beim Import, gelesen einmal beim Start (`LibraryProvider.loaded`, `main()`
+wartet darauf). Im Index steht dafür `textsStored: true` und die Kapitel ohne
+`text`. Bücher, die noch mit Text im Index liegen, ziehen beim Start einmal
+um. Fehlt der Text im Speicher, bleibt die Markierung stehen – nichts wird
+mit leerem Text überschrieben. Grenze im Browser: localStorage fasst etwa
+5 MB für alles, also nur wenige Bücher. `path_provider` ist auf Versionen
+ohne JNI gepinnt (siehe `pubspec.yaml`).
 
 ## Die drei Regeln, die das Produkt ausmachen
 

@@ -11,12 +11,19 @@ import '../models/rating.dart';
 import '../models/sr_state.dart';
 import '../models/thread.dart';
 import '../models/upcoming_question.dart';
+import '../services/corpus_store/corpus_store.dart';
 import '../services/scheduler.dart';
 
 /// Alle Threads des Nutzers, als JSON in den SharedPreferences.
+///
+/// Bücher sind die Ausnahme: ihre Kapiteltexte liegen im [CorpusStore], der
+/// Index hält nur Titel und IDs der Kapitel. Wer nach dem Start auf die
+/// Texte angewiesen ist, wartet auf [loaded].
 class LibraryProvider extends ChangeNotifier {
-  LibraryProvider(this._prefs) {
+  LibraryProvider(this._prefs, {CorpusStore? corpus})
+      : _corpus = corpus ?? PrefsCorpusStore(_prefs) {
     _load();
+    loaded = _hydrate();
   }
 
   static const String storageKey = 'grasp_threads_v1';
@@ -25,8 +32,23 @@ class LibraryProvider extends ChangeNotifier {
   /// gelesen und dann in Ruhe gelassen.
   static const String legacyStorageKey = 'grasp_topics_v1';
 
+  /// Markiert im Index einen Thread, dessen Texte im [CorpusStore] liegen.
+  static const String externalKey = 'textsStored';
+
   final SharedPreferences _prefs;
+  final CorpusStore _corpus;
   List<Thread> _threads = [];
+
+  /// Threads, deren Texte nachweislich im [CorpusStore] stehen. Nur deren
+  /// Texte fehlen im Index – bis dahin bleiben sie sicherheitshalber drin.
+  final Set<String> _external = {};
+
+  /// Ids, die im Index als ausgelagert markiert waren.
+  final Set<String> _markedExternal = {};
+
+  /// Fertig, sobald die Buchtexte gelesen (bzw. beim ersten Start mit dem
+  /// neuen Speicher dorthin umgezogen) sind.
+  late final Future<void> loaded;
 
   List<Thread> get threads => List.unmodifiable(_threads);
 
@@ -49,9 +71,11 @@ class LibraryProvider extends ChangeNotifier {
       return;
     }
     try {
-      _threads = (jsonDecode(raw) as List<dynamic>)
-          .map((e) => Thread.fromJson(e as Map<String, dynamic>))
-          .toList();
+      final list = (jsonDecode(raw) as List<dynamic>).cast<Map<String, dynamic>>();
+      _threads = list.map(Thread.fromJson).toList();
+      for (final json in list) {
+        if (json[externalKey] == true) _markedExternal.add(json['id'] as String);
+      }
     } on Object catch (e) {
       debugPrint('grasp: gespeicherte Threads nicht lesbar ($e)');
       _threads = [];
@@ -75,23 +99,80 @@ class LibraryProvider extends ChangeNotifier {
     unawaited(_save());
   }
 
+  /// Buchtexte holen – oder, wenn sie noch im Index stehen (Daten von vor
+  /// dem eigenen Speicher), einmalig dorthin umziehen.
+  Future<void> _hydrate() async {
+    var migrated = false;
+    for (final thread in _threads.where((t) => t.isBook).toList()) {
+      try {
+        if (_markedExternal.contains(thread.id)) {
+          final texts = await _corpus.read(thread.id);
+          if (texts == null) {
+            debugPrint('grasp: Buchtext für ${thread.id} fehlt');
+            continue;
+          }
+          _external.add(thread.id);
+          _replace(thread.copyWith(sections: [
+            for (final s in thread.sections)
+              s.copyWith(text: texts[s.id] ?? ''),
+          ]));
+        } else {
+          await _storeTexts(thread);
+          migrated = true;
+        }
+      } on Object catch (e) {
+        debugPrint('grasp: Buchtext ${thread.id} nicht verfügbar ($e)');
+      }
+    }
+    if (migrated) await _save();
+    notifyListeners();
+  }
+
+  Future<void> _storeTexts(Thread thread) async {
+    await _corpus.write(thread.id, {
+      for (final s in thread.sections) s.id: s.text,
+    });
+    _external.add(thread.id);
+  }
+
+  Map<String, dynamic> _indexJson(Thread thread) {
+    final json = thread.toJson();
+    if (!_external.contains(thread.id) &&
+        !_markedExternal.contains(thread.id)) {
+      return json;
+    }
+    // Als ausgelagert markiert, aber (noch) nicht gelesen: die Texte im
+    // Speicher sind leer – sie dürfen den Speicher nicht überschreiben, und
+    // die Markierung bleibt, damit der nächste Start es erneut versucht.
+    json[externalKey] = true;
+    json['sections'] = [
+      for (final s in json['sections'] as List<dynamic>)
+        Map<String, dynamic>.of(s as Map<String, dynamic>)..remove('text'),
+    ];
+    return json;
+  }
+
   Future<void> _save() async {
     await _prefs.setString(
       storageKey,
-      jsonEncode(_threads.map((t) => t.toJson()).toList()),
+      jsonEncode(_threads.map(_indexJson).toList()),
     );
   }
 
   Future<void> addThread(Thread thread) async {
     _threads = [thread, ..._threads];
+    if (thread.isBook) await _storeTexts(thread);
     await _save();
     notifyListeners();
   }
 
   Future<void> deleteThread(String threadId) async {
+    final wasExternal = _external.remove(threadId) |
+        _markedExternal.remove(threadId);
     _threads = _threads.where((t) => t.id != threadId).toList();
     await _save();
     notifyListeners();
+    if (wasExternal) await _corpus.delete(threadId);
   }
 
   /// Den Startkorpus fortschreiben. Gebraucht wird das, wenn ein Briefing
@@ -113,6 +194,7 @@ class LibraryProvider extends ChangeNotifier {
         corpusComplete: complete,
       ),
     );
+    await _storeIfBook(threadId);
     await _save();
     notifyListeners();
   }
@@ -123,6 +205,7 @@ class LibraryProvider extends ChangeNotifier {
     final thread = threadById(threadId);
     if (thread == null) return;
     _replace(thread.copyWith(sections: [...thread.sections, section]));
+    await _storeIfBook(threadId);
     await _save();
     notifyListeners();
   }
@@ -199,6 +282,11 @@ class LibraryProvider extends ChangeNotifier {
     _replace(thread.copyWith(title: title.trim()));
     await _save();
     notifyListeners();
+  }
+
+  Future<void> _storeIfBook(String threadId) async {
+    final thread = threadById(threadId);
+    if (thread != null && thread.isBook) await _storeTexts(thread);
   }
 
   void _replace(Thread updated) {

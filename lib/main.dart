@@ -6,6 +6,9 @@ import 'providers/library_provider.dart';
 import 'providers/suggestion_cache.dart';
 import 'screens/home_screen.dart';
 import 'services/api_keys.dart';
+import 'services/corpus_store/corpus_store.dart';
+import 'services/corpus_store/platform_stub.dart'
+    if (dart.library.io) 'services/corpus_store/file_corpus_store.dart';
 import 'services/discovery_service.dart';
 import 'services/gemini_client.dart';
 import 'services/gemini_service.dart';
@@ -18,7 +21,11 @@ Future<void> main() async {
   final keys = ApiKeys(prefs);
   // Ein HTTP-Client für alle Gemini-Aufrufe.
   final gemini = GeminiClient(keys: keys, prefs: prefs);
-  final library = LibraryProvider(prefs);
+  // Buchtexte: auf dem Gerät als Dateien, im Browser in localStorage.
+  final corpus = await openPlatformCorpusStore() ?? PrefsCorpusStore(prefs);
+  final library = LibraryProvider(prefs, corpus: corpus);
+  // Ein paar Millisekunden – dafür steht kein Buch kurz ohne Text da.
+  await library.loaded;
   final questions = GeminiService(client: gemini);
 
   runApp(
