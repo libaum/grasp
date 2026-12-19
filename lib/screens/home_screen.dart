@@ -9,6 +9,7 @@ import '../widgets/thread_status.dart';
 import 'briefing_screen.dart';
 import 'entry_screen.dart';
 import 'keys_screen.dart';
+import 'timing_screen.dart';
 import 'thread_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -21,7 +22,13 @@ class HomeScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('grasp', style: AppTheme.title),
+        // Langer Druck: die Messwerte der letzten Züge, für die Fehlersuche.
+        title: GestureDetector(
+          onLongPress: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const TimingScreen())),
+          child: Text('grasp', style: AppTheme.title),
+        ),
         actions: [
           if (!keys.isBakedIn)
             IconButton(

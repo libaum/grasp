@@ -8,6 +8,7 @@ import 'package:grasp/models/question.dart';
 import 'package:grasp/models/rating.dart';
 import 'package:grasp/models/sr_state.dart';
 import 'package:grasp/models/thread.dart';
+import 'package:grasp/models/upcoming_question.dart';
 import 'package:grasp/providers/library_provider.dart';
 import 'package:grasp/providers/session_provider.dart';
 import 'package:grasp/services/api_keys.dart';
@@ -227,6 +228,65 @@ void main() {
     await session.finish();
     expect(env.library.threads.single.pending, isNull);
     session.dispose();
+  });
+
+  test('am Sessionende liegt die erste Frage fürs nächste Mal bereit',
+      () async {
+    final env = await _setup(_thread());
+    final first = SessionProvider(
+      thread: env.library.threads.single,
+      library: env.library,
+      stt: _FakeStt(),
+      gemini: env.gemini,
+    );
+    await Future<void>.delayed(Duration.zero);
+    await first.startRecording();
+    await first.stopAndSubmit();
+    await Future<void>.delayed(Duration.zero);
+    await first.rate(Rating.solid);
+    await first.finish();
+    // Der Abruf läuft im Hintergrund.
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    first.dispose();
+
+    final stored = env.library.threads.single.upcomingQuestion;
+    expect(stored, isNotNull);
+
+    final before = env.urls.length;
+    final second = SessionProvider(
+      thread: env.library.threads.single,
+      library: env.library,
+      stt: _FakeStt(),
+      gemini: env.gemini,
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(second.phase, SessionPhase.asking);
+    expect(second.question?.text, stored!.question.text);
+    expect(env.urls.length, before, reason: 'kein Aufruf beim Öffnen');
+    await Future<void>.delayed(Duration.zero);
+    expect(env.library.threads.single.upcoming, isNull, reason: 'verbraucht');
+    second.dispose();
+  });
+
+  test('eine vorausgeladene Frage verfällt, wenn sich der Stand ändert', () {
+    final stale = _thread().copyWith(
+      upcoming: const UpcomingQuestion(
+        question: _question,
+        historyLength: 3,
+        sectionCount: 1,
+      ),
+    );
+    expect(stale.upcomingQuestion, isNull);
+
+    final fitting = _thread().copyWith(
+      upcoming: const UpcomingQuestion(
+        question: _question,
+        historyLength: 0,
+        sectionCount: 1,
+      ),
+    );
+    final roundTrip = Thread.fromJson(fitting.toJson());
+    expect(roundTrip.upcomingQuestion?.question.text, 'Warum kam es dazu?');
   });
 
   test('die vorausgeladene Frage kennt den laufenden Zug als offen', () {

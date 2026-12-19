@@ -16,7 +16,7 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
   final keys = ApiKeys(prefs);
   // Ein HTTP-Client für alle Gemini-Aufrufe.
-  final gemini = GeminiClient(keys: keys);
+  final gemini = GeminiClient(keys: keys, prefs: prefs);
 
   runApp(
     MultiProvider(

@@ -4,6 +4,7 @@ import '../models/attempt.dart';
 import '../models/question.dart';
 import 'gemini_client.dart';
 import 'prompts.dart';
+import 'timing.dart';
 
 export 'gemini_client.dart' show GeminiException;
 
@@ -62,21 +63,26 @@ class GeminiService {
         ? corpus.substring(0, maxCorpusChars)
         : corpus;
 
-    final parsed = await _client.postStructured(
-      systemInstruction: Prompts.nextQuestionSystem,
-      prompt: Prompts.nextQuestionUser(
-        corpus: trimmed,
-        history: formatHistory(history, pending: pending),
-        blind: blind,
+    final parsed = await Timing.measure(
+      'nextQuestion${pending == null ? '' : ' (vorausgeladen)'}',
+      () => _client.postStructured(
+        systemInstruction: Prompts.nextQuestionSystem,
+        prompt: Prompts.nextQuestionUser(
+          corpus: trimmed,
+          history: formatHistory(history, pending: pending),
+          blind: blind,
+        ),
+        schema: _questionSchema,
+        chain: ModelChain.quality,
+        // Etwas Streuung, damit zwei Sessions am selben Stand nicht dieselbe
+        // Frage produzieren.
+        temperature: 0.9,
+        // Gedeckelt statt dynamisch: eine Frage braucht etwas Überlegung, aber
+        // nicht die Sekunden, die das Modell sich sonst gern nimmt.
+        thinkingBudget: 512,
       ),
-      schema: _questionSchema,
-      chain: ModelChain.quality,
-      // Etwas Streuung, damit zwei Sessions am selben Stand nicht dieselbe
-      // Frage produzieren.
-      temperature: 0.9,
-      // Gedeckelt statt dynamisch: eine Frage braucht etwas Überlegung, aber
-      // nicht die Sekunden, die das Modell sich sonst gern nimmt.
-      thinkingBudget: 512,
+      detail: (_) => 'Corpus ${trimmed.length} Zeichen'
+          '${corpus.length > trimmed.length ? ' (gekappt von ${corpus.length})' : ''}',
     );
 
     final text = (parsed['question'] as String? ?? '').trim();
@@ -144,12 +150,16 @@ class GeminiService {
     };
 
     final buffer = StringBuffer();
+    final watch = Stopwatch()..start();
     await for (final chunk in _client.stream(body)) {
       final text = GeminiClient.textOf(chunk);
       if (text == null || text.isEmpty) continue;
+      if (buffer.isEmpty) Timing.log('feedback erstes Wort', watch.elapsed);
       buffer.write(text);
       yield parseFeedback(buffer.toString());
     }
+    Timing.log('feedback komplett', watch.elapsed,
+        detail: '${buffer.length} Zeichen');
 
     if (buffer.isEmpty) {
       throw GeminiException('Die Rückmeldung kam leer zurück.');

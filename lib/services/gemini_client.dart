@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_keys.dart';
+import 'timing.dart';
 
 class GeminiException implements Exception {
   GeminiException(this.message, {this.retryable = false});
@@ -68,19 +70,40 @@ class _Cooldown {
   _Cooldown(this.until, this.strikes);
   DateTime until;
   int strikes;
+
+  Map<String, dynamic> toJson() =>
+      {'until': until.toIso8601String(), 'strikes': strikes};
+
+  static _Cooldown? fromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return null;
+    final until = DateTime.tryParse(json['until'] as String? ?? '');
+    if (until == null) return null;
+    return _Cooldown(until, json['strikes'] as int? ?? 1);
+  }
 }
 
 /// Transport zur Gemini-API: ein Client, zwei Aufrufarten (fertig oder
 /// gestreamt). Kein SDK – das offizielle Dart-Paket ist deprecated, und wir
 /// brauchen genau diese zwei Endpunkte.
 class GeminiClient {
-  GeminiClient({required ApiKeys keys, http.Client? client})
-      // ignore: prefer_initializing_formals
-      : _keys = keys,
-        _client = client ?? http.Client();
+  GeminiClient({
+    required ApiKeys keys,
+    http.Client? client,
+    SharedPreferences? prefs,
+  })  : _keys = keys, // ignore: prefer_initializing_formals
+        _client = client ?? http.Client(),
+        _prefs = prefs { // ignore: prefer_initializing_formals
+    _loadCooldowns();
+  }
 
   final ApiKeys _keys;
   final http.Client _client;
+
+  /// Wo die Sperren den Neustart überleben. Ohne das klopft jeder Kaltstart
+  /// erst wieder bei allen Modellen an, deren Tageskontingent längst leer
+  /// ist – jedes 429 ist eine volle Netzwerkrunde, bevor es weitergeht.
+  final SharedPreferences? _prefs;
+  static const String _cooldownKey = 'grasp_model_cooldowns_v1';
 
   static const String _host = 'generativelanguage.googleapis.com';
 
@@ -127,7 +150,36 @@ class GeminiClient {
 
   bool _isBusy(int status) => status == 429 || status == 503;
 
-  void _sawSuccess(String model) => _cooldowns.remove(model);
+  void _sawSuccess(String model) {
+    if (_cooldowns.remove(model) != null) _saveCooldowns();
+  }
+
+  void _loadCooldowns() {
+    final raw = _prefs?.getString(_cooldownKey);
+    if (raw == null) return;
+    try {
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      final now = DateTime.now();
+      map.forEach((model, value) {
+        final c = _Cooldown.fromJson(value);
+        // Abgelaufene Sperren braucht niemand mehr.
+        if (c != null && c.until.isAfter(now)) _cooldowns[model] = c;
+      });
+    } on Object {
+      // Kaputter Eintrag: dann eben ohne Gedächtnis starten.
+    }
+  }
+
+  void _saveCooldowns() {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    unawaited(
+      prefs.setString(
+        _cooldownKey,
+        jsonEncode(_cooldowns.map((m, c) => MapEntry(m, c.toJson()))),
+      ),
+    );
+  }
 
   void _sawBusy(String model, http.BaseResponse response) {
     final previous = _cooldowns[model];
@@ -141,6 +193,7 @@ class GeminiClient {
       wait = Duration(seconds: retryAfter);
     }
     _cooldowns[model] = _Cooldown(DateTime.now().add(wait), strikes);
+    _saveCooldowns();
   }
 
   GeminiException _allBusy(ModelChain chain) {
@@ -211,6 +264,7 @@ class GeminiClient {
   }) async {
     requireKey();
     for (final model in _ordered(chain)) {
+      final watch = Stopwatch()..start();
       final res = await _connected(
         () => _client
             .post(
@@ -220,6 +274,8 @@ class GeminiClient {
             )
             .timeout(requestTimeout),
       );
+      Timing.log('gemini $model', watch.elapsed,
+          detail: 'Status ${res.statusCode}');
       if (res.statusCode == 200) {
         _sawSuccess(model);
         return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
@@ -286,6 +342,7 @@ class GeminiClient {
     for (final model in _ordered(chain)) {
       // Der Request wird im Closure gebaut: ein abgeschickter ist
       // finalisiert und lässt sich kein zweites Mal senden.
+      final watch = Stopwatch()..start();
       final res = await _connected(
         () => _client
             .send(
@@ -298,6 +355,10 @@ class GeminiClient {
             )
             .timeout(requestTimeout),
       );
+      // Bei einem Stream ist das die Zeit bis zu den Headern, nicht bis zum
+      // ersten Wort – das misst der Aufrufer.
+      Timing.log('gemini-stream $model', watch.elapsed,
+          detail: 'Status ${res.statusCode}');
       if (res.statusCode == 200) {
         _sawSuccess(model);
         open = res;

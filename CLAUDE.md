@@ -83,12 +83,17 @@ Faden; ohne Historie fängt es bewusst grob an. Die Regeln dafür stehen in
 `Prompts.nextQuestionSystem`, die Historie wird von `formatHistory()`
 komprimiert (Strang-Label + Einschätzung, keine Transkripte, letzte 12).
 
-Zwei Ausnahmen, die keinen Pool ergeben:
+Drei Ausnahmen, die keinen Pool ergeben:
 
 - **Eine Frage wird vorausgeladen.** Sobald das Transkript steht, holt
   `SessionProvider._prefetchNext()` die nächste Frage parallel zur
   Rückmeldung – sie kennt den laufenden Zug als „noch offen"
   (`formatHistory(pending:)`) und steht nach der Einschätzung sofort da.
+- **Die erste Frage der nächsten Session** wird am Sessionende geholt
+  (`SessionProvider._prefetchUpcoming()`) und als `Thread.upcoming`
+  (`UpcomingQuestion`) abgelegt. Sie gilt nur, solange Historie und Sektionen
+  seitdem gleich geblieben sind (`Thread.upcomingQuestion`), und wird beim
+  Öffnen verbraucht – auch das ist eine Frage, kein Vorrat.
 - **Der angefangene Zug bleibt liegen.** `Thread.pending` (`PendingTurn`)
   hält Frage, Transkript, Rückmeldung, Vertiefungen und den Sessionstand.
   Wer die Session mittendrin zumacht, kommt ohne einen Aufruf genau dahin
@@ -142,6 +147,12 @@ verwässert, baut eine andere App:
   gemeldet – daran hängt, dass Briefing und Rückmeldung von selbst wieder
   aufnehmen. Ein Client für alle Aufrufe, in `main()` erzeugt und an beide
   Services gereicht. Kein SDK: `google_generative_ai` ist deprecated.
+  Die 429-Sperren werden in `grasp_model_cooldowns_v1` gespeichert, damit ein
+  Kaltstart nicht erst wieder alle erschöpften Modelle durchprobiert.
+- **`lib/services/timing.dart`** — `Timing.log`/`measure`: jede Wartephase
+  (Modellaufruf samt Status, `nextQuestion`, erstes Wort der Rückmeldung,
+  STT-Flush) als `[grasp/t]`-Zeile auf die Konsole und in einen Ringpuffer.
+  Am Gerät: langer Druck auf den Titel im Home-Screen (`timing_screen`).
 - **`lib/services/gemini_service.dart`** — `nextQuestion()` zieht die nächste
   Frage aus Corpus + Historie (`ModelChain.quality` – hier entscheidet sich,
   ob der Loop trägt); `feedback(mode:)` streamt die Rückmeldung in zwei

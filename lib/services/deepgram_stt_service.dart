@@ -7,6 +7,7 @@ import 'package:deepgram_speech_to_text/src/listen/deepgram_listen_result.dart';
 import 'package:record/record.dart';
 
 import 'stt_service.dart';
+import 'timing.dart';
 
 /// Live-Transkription über Deepgram: PCM vom Mikrofon direkt in den Websocket.
 ///
@@ -39,6 +40,15 @@ class DeepgramSttService implements SttService {
   bool _isRecording = false;
   Completer<void>? _flushed;
 
+  /// Das Abbauen der letzten Aufnahme (Recorder, Websocket). Läuft nach dem
+  /// Stopp im Hintergrund – das Transkript wartet nicht darauf, der nächste
+  /// Start schon.
+  Future<void>? _teardown;
+
+  /// Ob Ergebnisse noch ins Transkript gehören. Nach dem Stopp kann der
+  /// Websocket bis zum Abbau noch nachliefern – das ist dann zu spät.
+  bool _collecting = false;
+
   @override
   Stream<SttUpdate> get updates => _updates.stream;
 
@@ -51,6 +61,7 @@ class DeepgramSttService implements SttService {
   @override
   Future<void> start() async {
     if (_isRecording) return;
+    await _teardown;
     if (_apiKey.isEmpty) {
       throw SttException(
           'Kein Deepgram-Schlüssel hinterlegt. Trag ihn unter Schlüssel ein.');
@@ -62,6 +73,7 @@ class DeepgramSttService implements SttService {
     _settled.clear();
     _interim = '';
     _flushed = null;
+    _collecting = true;
 
     final Stream<List<int>> audio = await _recorder.startStream(
       const RecordConfig(
@@ -104,7 +116,7 @@ class DeepgramSttService implements SttService {
   }
 
   void _onResult(DeepgramListenResult result) {
-    if (!result.isResults) return;
+    if (!_collecting || !result.isResults) return;
     final text = result.transcript?.trim() ?? '';
 
     if (result.isFinal) {
@@ -128,29 +140,49 @@ class DeepgramSttService implements SttService {
 
     // Deepgram anstoßen, das gepufferte Audio noch auszuwerten, damit der
     // letzte Satz nicht verloren geht.
+    final watch = Stopwatch()..start();
     final flushed = _flushed = Completer<void>();
     _listener?.finalize();
-    await flushed.future.timeout(_flushTimeout, onTimeout: () {});
-
-    await _amplitudeSub?.cancel();
-    _amplitudeSub = null;
-    await _recorder.stop();
-    await _listener?.close();
-    await _resultSub?.cancel();
-    _resultSub = null;
-    _listener = null;
+    var timedOut = false;
+    await flushed.future.timeout(_flushTimeout, onTimeout: () {
+      timedOut = true;
+    });
+    Timing.log('stt flush', watch.elapsed,
+        detail: timedOut ? 'Timeout' : 'letztes Segment da');
 
     final transcript = [..._settled, _interim]
         .where((s) => s.trim().isNotEmpty)
         .join(' ')
         .trim();
     _interim = '';
+    _collecting = false;
+
+    // Das Transkript steht – Recorder und Websocket zu schließen dauert
+    // spürbar und muss niemand abwarten.
+    final listener = _listener;
+    final resultSub = _resultSub;
+    final amplitudeSub = _amplitudeSub;
+    _listener = null;
+    _resultSub = null;
+    _amplitudeSub = null;
+    _teardown = () async {
+      try {
+        await amplitudeSub?.cancel();
+        await _recorder.stop();
+        await listener?.close();
+        await resultSub?.cancel();
+      } on Object {
+        // Beim Aufräumen ist nichts mehr zu retten – das Transkript ist raus.
+      }
+    }();
+
     return transcript;
   }
 
   @override
   Future<void> dispose() async {
     if (_isRecording) await stop();
+    await _teardown;
     await _updates.close();
     await _levels.close();
     await _recorder.dispose();

@@ -10,6 +10,7 @@ import '../models/pending_turn.dart';
 import '../models/rating.dart';
 import '../models/sr_state.dart';
 import '../models/thread.dart';
+import '../models/upcoming_question.dart';
 import '../services/scheduler.dart';
 
 /// Alle Threads des Nutzers, als JSON in den SharedPreferences.
@@ -162,6 +163,20 @@ class LibraryProvider extends ChangeNotifier {
       pending == null
           ? thread.copyWith(clearPending: true)
           : thread.copyWith(pending: pending),
+    );
+    await _save();
+    notifyListeners();
+  }
+
+  /// Die erste Frage der nächsten Session ablegen – oder mit null verwerfen,
+  /// sobald sie verbraucht ist.
+  Future<void> setUpcoming(String threadId, UpcomingQuestion? upcoming) async {
+    final thread = threadById(threadId);
+    if (thread == null) return;
+    _replace(
+      upcoming == null
+          ? thread.copyWith(clearUpcoming: true)
+          : thread.copyWith(upcoming: upcoming),
     );
     await _save();
     notifyListeners();

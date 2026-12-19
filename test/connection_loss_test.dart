@@ -81,4 +81,37 @@ void main() {
     );
     expect(seen, ['erst']);
   });
+
+  test('eine Sperre nach 429 überlebt den Neustart', () async {
+    SharedPreferences.setMockInitialValues({'grasp_gemini_key': 'test-key'});
+    final prefs = await SharedPreferences.getInstance();
+    final hits = <String>[];
+    Future<http.Response> handler(http.Request request) async {
+      final model = request.url.pathSegments.last.split(':').first;
+      hits.add(model);
+      if (model == ModelChain.quality.models.first) {
+        return http.Response('{}', 429);
+      }
+      return http.Response(_answer('da'), 200);
+    }
+
+    final first = GeminiClient(
+      keys: ApiKeys(prefs),
+      client: MockClient(handler),
+      prefs: prefs,
+    );
+    await first.post({'contents': <dynamic>[]});
+    expect(hits, [ModelChain.quality.models[0], ModelChain.quality.models[1]]);
+
+    // Neuer Client = Kaltstart der App.
+    hits.clear();
+    final second = GeminiClient(
+      keys: ApiKeys(prefs),
+      client: MockClient(handler),
+      prefs: prefs,
+    );
+    await second.post({'contents': <dynamic>[]});
+    expect(hits, [ModelChain.quality.models[1]],
+        reason: 'das gesperrte Modell wird nicht erneut angefragt');
+  });
 }

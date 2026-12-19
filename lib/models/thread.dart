@@ -3,6 +3,7 @@ import 'corpus_section.dart';
 import 'pending_turn.dart';
 import 'source_ref.dart';
 import 'sr_state.dart';
+import 'upcoming_question.dart';
 
 /// Woher der Corpus kommt.
 enum ThreadSource {
@@ -37,6 +38,7 @@ class Thread {
     SrState? sr,
     List<Attempt>? history,
     this.pending,
+    this.upcoming,
   })  : sr = sr ?? SrState.fresh(),
         history = history ?? [];
 
@@ -71,6 +73,20 @@ class Thread {
   /// Null, sobald eine Session sauber beendet wurde.
   final PendingTurn? pending;
 
+  /// Die erste Frage der nächsten Session, am Ende der letzten schon geholt –
+  /// damit beim Öffnen kein Spinner steht. Gilt nur, solange sie zum Stand
+  /// passt ([upcomingQuestion]).
+  final UpcomingQuestion? upcoming;
+
+  /// Die vorausgeladene Frage, falls sie noch zum aktuellen Stand passt.
+  UpcomingQuestion? get upcomingQuestion {
+    final u = upcoming;
+    if (u == null) return null;
+    return u.fits(historyLength: history.length, sectionCount: sections.length)
+        ? u
+        : null;
+  }
+
   String get corpus => sections.map((s) => s.text).join('\n\n');
 
   List<SourceRef> get sources => [for (final s in sections) ...s.sources];
@@ -90,6 +106,8 @@ class Thread {
     List<Attempt>? history,
     PendingTurn? pending,
     bool clearPending = false,
+    UpcomingQuestion? upcoming,
+    bool clearUpcoming = false,
   }) =>
       Thread(
         id: id,
@@ -102,6 +120,7 @@ class Thread {
         sr: sr ?? this.sr,
         history: history ?? this.history,
         pending: clearPending ? null : pending ?? this.pending,
+        upcoming: clearUpcoming ? null : upcoming ?? this.upcoming,
       );
 
   Map<String, dynamic> toJson() => {
@@ -115,6 +134,7 @@ class Thread {
         'sr': sr.toJson(),
         'history': history.map((a) => a.toJson()).toList(),
         if (pending != null) 'pending': pending!.toJson(),
+        if (upcoming != null) 'upcoming': upcoming!.toJson(),
       };
 
   factory Thread.fromJson(Map<String, dynamic> json) => Thread(
@@ -134,6 +154,7 @@ class Thread {
         pending: json['pending'] == null
             ? null
             : PendingTurn.fromJson(json['pending'] as Map<String, dynamic>),
+        upcoming: UpcomingQuestion.fromJson(json['upcoming']),
       );
 
   /// Ein altes `Topic` einlesen: Corpus und Belege werden zum Startkorpus,

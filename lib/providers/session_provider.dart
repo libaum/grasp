@@ -8,6 +8,7 @@ import '../models/question.dart';
 import '../models/rating.dart';
 import '../models/sr_state.dart';
 import '../models/thread.dart';
+import '../models/upcoming_question.dart';
 import '../services/discovery_service.dart';
 import '../services/gemini_service.dart';
 import '../services/scheduler.dart';
@@ -256,6 +257,18 @@ class SessionProvider extends ChangeNotifier {
     if (current == null) return;
 
     _resetTurn();
+
+    // Am Ende der letzten Session schon geholt? Dann steht sie sofort.
+    final upcoming = current.upcomingQuestion;
+    if (upcoming != null && !isGuessing) {
+      _question = upcoming.question;
+      _phase = SessionPhase.asking;
+      unawaited(_library.setUpcoming(_threadId, null));
+      _persistTurn();
+      notifyListeners();
+      return;
+    }
+
     _question = null;
     _phase = SessionPhase.generating;
     notifyListeners();
@@ -559,8 +572,43 @@ class SessionProvider extends ChangeNotifier {
     _phase = SessionPhase.done;
     // Der Zug ist verbraucht – beim nächsten Öffnen beginnt eine neue Session.
     await _library.setPending(_threadId, null);
-    if (_answered > 0) _loadZoomOffers();
+    if (_answered > 0) {
+      _loadZoomOffers();
+      unawaited(_prefetchUpcoming());
+    }
     notifyListeners();
+  }
+
+  /// Die erste Frage der nächsten Session jetzt schon holen – die Historie
+  /// ist komplett, und beim nächsten Öffnen soll kein Spinner stehen. Sie
+  /// liegt am Thread, nicht hier: die Session ist bis dahin längst zu.
+  Future<void> _prefetchUpcoming() async {
+    final t = thread;
+    if (t == null || t.upcomingQuestion != null) return;
+    try {
+      final question = await _gemini.nextQuestion(
+        corpus: t.corpus,
+        history: t.history,
+      );
+      // Inzwischen weitergelernt oder Stoff angehängt? Dann passt sie nicht
+      // mehr – [Thread.upcomingQuestion] würde sie ohnehin verwerfen.
+      final now = thread;
+      if (now == null ||
+          now.history.length != t.history.length ||
+          now.sections.length != t.sections.length) {
+        return;
+      }
+      await _library.setUpcoming(
+        _threadId,
+        UpcomingQuestion(
+          question: question,
+          historyLength: t.history.length,
+          sectionCount: t.sections.length,
+        ),
+      );
+    } on Object {
+      // Kein Drama: dann wird beim nächsten Mal eben normal gefragt.
+    }
   }
 
   /// Von der Done-Ansicht aus doch noch eine Frage.
