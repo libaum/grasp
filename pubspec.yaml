@@ -12,6 +12,8 @@ dependencies:
   cupertino_icons: ^1.0.8
   provider: ^6.1.5+1
   shared_preferences: ^2.5.5
+  # Nur im Web: dauerhaften Speicher beim Browser anfragen.
+  web: ^1.1.1
   path_provider: ">=2.1.5 <2.1.6"
   # Die neueren Plattform-Implementierungen ziehen JNI/objective_c nach und
   # verlangen Flutter 3.47 – für eine Verzeichnisabfrage zu viel.

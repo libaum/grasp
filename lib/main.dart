@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,6 +11,8 @@ import 'services/api_keys.dart';
 import 'services/corpus_store/corpus_store.dart';
 import 'services/corpus_store/platform_stub.dart'
     if (dart.library.io) 'services/corpus_store/file_corpus_store.dart';
+import 'services/persistent_storage_stub.dart'
+    if (dart.library.js_interop) 'services/persistent_storage_web.dart';
 import 'services/discovery_service.dart';
 import 'services/gemini_client.dart';
 import 'services/gemini_service.dart';
@@ -18,6 +22,9 @@ import 'theme/app_theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
+  // Nicht abwarten: der Browser fragt eventuell nach, der Start soll nicht
+  // daran hängen.
+  unawaited(requestPersistentStorage());
   final keys = ApiKeys(prefs);
   // Ein HTTP-Client für alle Gemini-Aufrufe.
   final gemini = GeminiClient(keys: keys, prefs: prefs);
