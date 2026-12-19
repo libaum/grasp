@@ -135,7 +135,7 @@ class _SectionScreenState extends State<SectionScreen> {
           widget.direction == ZoomDirection.outward
               ? 'Der größere Zusammenhang'
               : 'Eine Stufe tiefer',
-          style: AppTheme.title.copyWith(fontSize: 17),
+          style: AppTheme.medium.copyWith(fontSize: 15, color: AppTheme.muted),
         ),
       ),
       body: SafeArea(
@@ -143,11 +143,12 @@ class _SectionScreenState extends State<SectionScreen> {
           children: [
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                padding: const EdgeInsets.fromLTRB(
+                AppTheme.gutter, 8, AppTheme.gutter, 24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(widget.offer, style: AppTheme.question),
+                    Text(widget.offer, style: AppTheme.display),
                     const SizedBox(height: 24),
                     if (_text.isEmpty && _error == null)
                       Row(
@@ -155,10 +156,7 @@ class _SectionScreenState extends State<SectionScreen> {
                           const SizedBox(
                             width: 14,
                             height: 14,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 1.6,
-                              color: AppTheme.thread,
-                            ),
+                            child: CircularProgressIndicator(strokeWidth: 2),
                           ),
                           const SizedBox(width: 12),
                           Text(
@@ -180,8 +178,7 @@ class _SectionScreenState extends State<SectionScreen> {
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+            BottomActionBar(
               child: PrimaryButton(
                 label: 'Gelesen – frag mich',
                 onPressed: !_writing && _error == null ? _backToSession : null,

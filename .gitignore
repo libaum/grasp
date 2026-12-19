@@ -46,3 +46,4 @@ app.*.map.json
 
 # Secrets – niemals committen
 dart_defines.json
+test/screens/goldens/

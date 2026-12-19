@@ -17,6 +17,7 @@ import '../widgets/error_block.dart';
 import '../widgets/feedback_card.dart';
 import '../widgets/live_transcript.dart';
 import '../widgets/mic_button.dart';
+import '../widgets/primary_button.dart';
 import '../widgets/rating_bar.dart';
 import 'section_screen.dart';
 
@@ -61,15 +62,31 @@ class _SessionView extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(thread.title, style: AppTheme.title.copyWith(fontSize: 17)),
+        title: Text(
+          thread.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTheme.medium.copyWith(fontSize: 15, color: AppTheme.muted),
+        ),
         actions: [
           if (session.phase != SessionPhase.done && session.answered > 0)
             Padding(
-              padding: const EdgeInsets.only(right: 20),
+              padding: const EdgeInsets.only(right: 16),
               child: Center(
-                child: Text(
-                  '${session.answered} erklärt',
-                  style: AppTheme.caption,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: AppTheme.confirmSoft,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    '${session.answered} erklärt',
+                    style: AppTheme.semibold.copyWith(
+                      fontSize: 12,
+                      color: AppTheme.confirm,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -100,23 +117,35 @@ class _LoopView extends StatelessWidget {
     // Mic und Knöpfe folgen direkt auf die Frage, statt am unteren Rand zu
     // kleben – sonst klafft zwischen Frage und Mikrofon ein leerer Block.
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 4, 24, 8),
+      padding: const EdgeInsets.fromLTRB(
+          AppTheme.gutter, 12, AppTheme.gutter, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (session.isGuessing && question.anchor.isNotEmpty) ...[
-            Text(question.anchor, style: AppTheme.bodyMuted),
-            const SizedBox(height: 18),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              decoration: BoxDecoration(
+                color: AppTheme.pastel(4),
+                borderRadius: AppTheme.roundedSmall,
+              ),
+              child: Text(
+                question.anchor,
+                style: AppTheme.body.copyWith(fontSize: 15, height: 1.5),
+              ),
+            ),
+            const SizedBox(height: 20),
           ],
           Text(question.text, style: AppTheme.question),
           if (session.revealed) ...[
-            const SizedBox(height: 30),
+            const SizedBox(height: 28),
             _RevealedThreads(question: question),
             _Extras(session: session),
             if (session.phase == SessionPhase.rating)
               _MoreRow(session: session, offers: const []),
           ] else if (!session.feedback.isEmpty) ...[
-            const SizedBox(height: 30),
+            const SizedBox(height: 28),
             FeedbackCard(
               confirmed: session.feedback.confirmed,
               gap: session.feedback.gap,
@@ -131,10 +160,10 @@ class _LoopView extends StatelessWidget {
             if (session.phase == SessionPhase.rating)
               _MoreRow(session: session, offers: session.feedback.offers),
           ] else if (session.phase == SessionPhase.responding) ...[
-            const SizedBox(height: 30),
+            const SizedBox(height: 28),
             const _Waiting(label: 'Ich hör dir noch nach …'),
           ],
-          const SizedBox(height: 28),
+          const SizedBox(height: 32),
           _Controls(session: session),
         ],
       ),
@@ -153,7 +182,7 @@ class _Searching extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 40),
+        padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
         child: session.error != null
             ? ErrorBlock(message: session.error!, onRetry: session.retry)
             : const _Waiting(
@@ -179,12 +208,9 @@ class _Waiting extends StatelessWidget {
           centered ? MainAxisAlignment.center : MainAxisAlignment.start,
       children: [
         const SizedBox(
-          width: 14,
-          height: 14,
-          child: CircularProgressIndicator(
-            strokeWidth: 1.6,
-            color: AppTheme.thread,
-          ),
+          width: 16,
+          height: 16,
+          child: CircularProgressIndicator(strokeWidth: 2),
         ),
         const SizedBox(width: 12),
         Flexible(child: Text(label, style: AppTheme.bodyMuted)),
@@ -201,36 +227,59 @@ class _RevealedThreads extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'DIE FÄDEN AUS DEINEM MATERIAL',
-          style: AppTheme.label.copyWith(color: AppTheme.thread),
-        ),
-        const SizedBox(height: 14),
-        for (final point in question.keyPoints)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 10, right: 12),
-                  child: Container(
-                    width: 4,
-                    height: 4,
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+      decoration: BoxDecoration(
+        color: AppTheme.threadSoft,
+        borderRadius: AppTheme.rounded,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.linear_scale_rounded,
+                  size: 16, color: AppTheme.thread),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  'DIE FÄDEN AUS DEINEM MATERIAL',
+                  style: AppTheme.label.copyWith(color: AppTheme.thread),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          for (final (i, point) in question.keyPoints.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 22,
+                    height: 22,
+                    margin: const EdgeInsets.only(top: 2, right: 12),
+                    alignment: Alignment.center,
                     decoration: const BoxDecoration(
+                      color: AppTheme.surface,
                       shape: BoxShape.circle,
-                      color: AppTheme.thread,
+                    ),
+                    child: Text(
+                      '${i + 1}',
+                      style: AppTheme.semibold.copyWith(
+                        fontSize: 11.5,
+                        color: AppTheme.thread,
+                      ),
                     ),
                   ),
-                ),
-                Expanded(child: Text(point, style: AppTheme.body)),
-              ],
+                  Expanded(child: Text(point, style: AppTheme.body)),
+                ],
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -249,7 +298,7 @@ class _Extras extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (final extra in session.extras) ...[
-          const SizedBox(height: 28),
+          const SizedBox(height: 12),
           _ExtraBlock(extra: extra),
         ],
       ],
@@ -264,35 +313,37 @@ class _ExtraBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 7),
-              child: Container(
-                width: 18,
-                height: 1,
-                color: AppTheme.thread.withValues(alpha: 0.6),
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+      decoration: AppTheme.card(shadow: false),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 1),
+                child: Icon(Icons.subdirectory_arrow_right_rounded,
+                    size: 16, color: AppTheme.thread),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                extra.label.toUpperCase(),
-                style: AppTheme.label.copyWith(color: AppTheme.thread),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  extra.label.toUpperCase(),
+                  style: AppTheme.label.copyWith(color: AppTheme.thread),
+                ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        if (extra.text.isEmpty)
-          const _Waiting(label: 'Moment …')
-        else
-          Text(extra.text, style: AppTheme.body),
-      ],
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (extra.text.isEmpty)
+            const _Waiting(label: 'Moment …')
+          else
+            Text(extra.text, style: AppTheme.body),
+        ],
+      ),
     );
   }
 }
@@ -335,13 +386,13 @@ class _MoreRowState extends State<_MoreRow> {
     final offers = widget.offers.where((o) => !asked.contains(o)).toList();
 
     return Padding(
-      padding: const EdgeInsets.only(top: 26),
+      padding: const EdgeInsets.only(top: 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('MEHR DAZU?', style: AppTheme.label),
           if (offers.isNotEmpty) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -349,55 +400,45 @@ class _MoreRowState extends State<_MoreRow> {
                 for (final offer in offers)
                   ActionChip(
                     label: Text(offer),
-                    labelStyle: AppTheme.body.copyWith(
+                    labelStyle: AppTheme.medium.copyWith(
                       fontSize: 14,
-                      color: busy ? AppTheme.muted : AppTheme.text,
+                      color: busy ? AppTheme.faint : AppTheme.thread,
                     ),
-                    backgroundColor: AppTheme.surface,
-                    side: BorderSide(
-                      color: AppTheme.thread.withValues(alpha: 0.35),
-                    ),
+                    backgroundColor: AppTheme.threadSoft,
+                    disabledColor: AppTheme.surfaceHigh,
+                    side: BorderSide.none,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 6, vertical: 8),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(99),
                     ),
                     onPressed: busy ? null : () => _send(offer),
                   ),
               ],
             ),
           ],
-          const SizedBox(height: 10),
-          Container(
-            decoration: BoxDecoration(
-              color: AppTheme.surface,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            padding: const EdgeInsets.only(left: 16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _controller,
-                    style: AppTheme.body.copyWith(fontSize: 15),
-                    cursorColor: AppTheme.thread,
-                    enabled: !busy,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => _send(),
-                    decoration: InputDecoration(
-                      hintText: 'Frag nach …',
-                      hintStyle: AppTheme.bodyMuted.copyWith(fontSize: 15),
-                      border: InputBorder.none,
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                  ),
-                ),
-                IconButton(
+          const SizedBox(height: 12),
+          TextField(
+            controller: _controller,
+            style: AppTheme.body.copyWith(fontSize: 15),
+            enabled: !busy,
+            textInputAction: TextInputAction.send,
+            textCapitalization: TextCapitalization.sentences,
+            onSubmitted: (_) => _send(),
+            decoration: InputDecoration(
+              hintText: 'Eigene Nachfrage …',
+              contentPadding: const EdgeInsets.fromLTRB(18, 14, 6, 14),
+              suffixIcon: Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: IconButton.filledTonal(
                   icon: const Icon(Icons.arrow_upward_rounded, size: 20),
-                  color: AppTheme.thread,
-                  disabledColor: AppTheme.faint,
+                  style: IconButton.styleFrom(
+                    backgroundColor: AppTheme.threadSoft,
+                    foregroundColor: AppTheme.thread,
+                  ),
                   onPressed: busy ? null : _send,
                 ),
-              ],
+              ),
             ),
           ),
         ],
@@ -420,9 +461,7 @@ class _Controls extends StatelessWidget {
           Text(
             session.error!,
             textAlign: TextAlign.center,
-            style: AppTheme.caption.copyWith(
-              color: Theme.of(context).colorScheme.error,
-            ),
+            style: AppTheme.caption.copyWith(color: AppTheme.error),
           ),
           const SizedBox(height: 14),
         ],
@@ -460,51 +499,33 @@ class _RecordControls extends StatelessWidget {
           level: session.level,
           onTap: recording ? session.stopAndSubmit : session.startRecording,
         ),
+        const SizedBox(height: 4),
         Text(
           recording
               ? 'Tipp, wenn du fertig bist'
               : session.isGuessing
                   ? "Rate ruhig, auch wenn du's nicht weißt"
                   : 'Erklär es mir laut',
-          style: AppTheme.caption,
+          style: AppTheme.medium.copyWith(fontSize: 15, color: AppTheme.text),
           textAlign: TextAlign.center,
         ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Immer sichtbar, nie mit Schuld belegt: der Fluchtweg ist der
-            // Regler, mit dem der Nutzer seinen eigenen Schwierigkeitsgrad
-            // findet.
-            Flexible(
-              child: TextButton(
-                onPressed: session.reveal,
-                child: Text(
-                  "Weiß nicht – sag's mir",
-                  textAlign: TextAlign.center,
-                  style: AppTheme.body.copyWith(
-                    fontSize: 14,
-                    color: AppTheme.muted,
-                  ),
-                ),
-              ),
-            ),
-            Text('·', style: AppTheme.caption),
-            // Ohne Warteschlange endet die Session nicht von selbst – hier
-            // hört sie auf, wann der Nutzer will.
-            Flexible(
-              child: TextButton(
-                onPressed: session.finish,
-                child: Text(
-                  "Für heute reicht's",
-                  textAlign: TextAlign.center,
-                  style: AppTheme.body.copyWith(
-                    fontSize: 14,
-                    color: AppTheme.muted,
-                  ),
-                ),
-              ),
-            ),
-          ],
+        const SizedBox(height: 28),
+        // Immer sichtbar, nie mit Schuld belegt: der Fluchtweg ist der
+        // Regler, mit dem der Nutzer seinen eigenen Schwierigkeitsgrad
+        // findet. Deshalb ein echter Knopf, kein Kleingedrucktes.
+        SecondaryButton(
+          label: "Weiß nicht – sag's mir",
+          icon: Icons.lightbulb_outline_rounded,
+          compact: true,
+          onPressed: session.reveal,
+        ),
+        const SizedBox(height: 4),
+        // Ohne Warteschlange endet die Session nicht von selbst – hier
+        // hört sie auf, wann der Nutzer will.
+        QuietButton(
+          label: "Für heute reicht's",
+          color: AppTheme.muted,
+          onPressed: session.finish,
         ),
       ],
     );
@@ -538,55 +559,74 @@ class _DoneView extends StatelessWidget {
     final answered = session.answered;
     final offers = session.zoomOffers;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
+    return Column(
       children: [
-        Text(
-          answered == 0 ? 'Kein Faden geworden.' : 'Das war\'s für heute.',
-          style: AppTheme.question.copyWith(fontSize: 24),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          answered == 0
-              ? 'Auch gut. Der Stoff läuft nicht weg.'
-              : answered == 1
-                  ? 'Ein Faden erklärt. Der nächste wartet.'
-                  : '$answered Fäden erklärt.',
-          style: AppTheme.bodyMuted,
-        ),
-        const SizedBox(height: 30),
-        if (session.zoomLoading)
-          const _Waiting(label: 'Wo könnte es weitergehen …'),
-        if (offers.isNotEmpty) ...[
-          Text('WO ES WEITERGEHT', style: AppTheme.label),
-          const SizedBox(height: 12),
-          for (final offer in offers) ...[
-            _OfferTile(offer: offer, onTap: () => _accept(context, offer)),
-            const SizedBox(height: 10),
-          ],
-          const SizedBox(height: 6),
-        ],
-        Row(
-          children: [
-            TextButton(
-              onPressed: session.resume,
-              child: Text(
-                'Noch eine Frage',
-                style: AppTheme.body.copyWith(color: AppTheme.thread),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+                AppTheme.gutter, 24, AppTheme.gutter, 16),
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppTheme.pastel(3),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.spa_outlined,
+                    color: AppTheme.confirm, size: 26),
               ),
-            ),
-            Text('·', style: AppTheme.caption),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(
-                'Zurück',
-                style: AppTheme.body.copyWith(
-                  fontSize: 15,
-                  color: AppTheme.muted,
+              const SizedBox(height: 20),
+              Text(
+                answered == 0 ? 'Kein Faden geworden.' : 'Das war\'s für heute.',
+                style: AppTheme.display,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                answered == 0
+                    ? 'Auch gut. Der Stoff läuft nicht weg.'
+                    : answered == 1
+                        ? 'Ein Faden erklärt. Der nächste wartet.'
+                        : '$answered Fäden erklärt.',
+                style: AppTheme.bodyMuted,
+              ),
+              const SizedBox(height: 32),
+              if (session.zoomLoading)
+                const _Waiting(label: 'Wo könnte es weitergehen …'),
+              if (offers.isNotEmpty) ...[
+                Text('WO ES WEITERGEHT', style: AppTheme.label),
+                const SizedBox(height: 14),
+                for (final offer in offers) ...[
+                  _OfferTile(
+                      offer: offer, onTap: () => _accept(context, offer)),
+                  const SizedBox(height: 12),
+                ],
+              ],
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+              AppTheme.gutter, 8, AppTheme.gutter, 16),
+          child: Row(
+            children: [
+              Expanded(
+                child: SecondaryButton(
+                  label: 'Zurück',
+                  onPressed: () => Navigator.of(context).pop(),
                 ),
               ),
-            ),
-          ],
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: PrimaryButton(
+                  label: 'Noch eine Frage',
+                  onPressed: session.resume,
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -602,38 +642,60 @@ class _OfferTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final outward = offer.direction == ZoomDirection.outward;
-    return Material(
-      color: AppTheme.surface,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
+    return DecoratedBox(
+      decoration: AppTheme.card(),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: AppTheme.rounded,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: outward ? AppTheme.pastel(1) : AppTheme.pastel(2),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
                     outward
-                        ? Icons.open_in_full_rounded
-                        : Icons.close_fullscreen_rounded,
-                    size: 13,
-                    color: AppTheme.thread,
+                        ? Icons.zoom_out_map_rounded
+                        : Icons.center_focus_strong_outlined,
+                    size: 20,
+                    color: AppTheme.text,
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    outward ? 'DRUMHERUM' : 'TIEFER',
-                    style: AppTheme.label.copyWith(color: AppTheme.thread),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        outward ? 'DRUMHERUM' : 'TIEFER',
+                        style: AppTheme.label,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        offer.title,
+                        style: AppTheme.title.copyWith(fontSize: 16),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(offer.teaser, style: AppTheme.caption),
+                    ],
                   ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(offer.title, style: AppTheme.body),
-              const SizedBox(height: 6),
-              Text(offer.teaser, style: AppTheme.caption),
-            ],
+                ),
+                const SizedBox(width: 6),
+                const Padding(
+                  padding: EdgeInsets.only(top: 10),
+                  child: Icon(Icons.chevron_right_rounded,
+                      color: AppTheme.faint),
+                ),
+              ],
+            ),
           ),
         ),
       ),

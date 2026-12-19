@@ -33,7 +33,6 @@ Future<bool> confirmDeleteThread(BuildContext context, Thread thread) async {
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      backgroundColor: AppTheme.surfaceHigh,
       title: Text('„${thread.title}" löschen?', style: AppTheme.title),
       content: Text(
         'Der Corpus und alles, was du dazu erklärt hast, sind dann weg.',
@@ -42,17 +41,13 @@ Future<bool> confirmDeleteThread(BuildContext context, Thread thread) async {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: Text(
-            'Behalten',
-            style: AppTheme.body.copyWith(color: AppTheme.muted),
-          ),
+          style: TextButton.styleFrom(foregroundColor: AppTheme.muted),
+          child: const Text('Behalten'),
         ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(true),
-          child: Text(
-            'Löschen',
-            style: AppTheme.body.copyWith(color: AppTheme.thread),
-          ),
+          style: TextButton.styleFrom(foregroundColor: AppTheme.error),
+          child: const Text('Löschen'),
         ),
       ],
     ),

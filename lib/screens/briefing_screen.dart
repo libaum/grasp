@@ -293,7 +293,7 @@ class _BriefingScreenState extends State<BriefingScreen>
       appBar: AppBar(
         title: Text(
           widget.blind ? 'Gleich geht\'s los' : 'Zum Lesen',
-          style: AppTheme.title.copyWith(fontSize: 17),
+          style: AppTheme.medium.copyWith(fontSize: 15, color: AppTheme.muted),
         ),
       ),
       body: SafeArea(child: widget.blind ? _buildBlind() : _buildReading()),
@@ -303,24 +303,32 @@ class _BriefingScreenState extends State<BriefingScreen>
   Widget _buildBlind() {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 40),
+        padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: AppTheme.pastel(0),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.lightbulb_outline_rounded,
+                  color: AppTheme.gap, size: 28),
+            ),
+            const SizedBox(height: 24),
             Text(
               _heading,
               textAlign: TextAlign.center,
-              style: AppTheme.question.copyWith(fontSize: 22),
+              style: AppTheme.title.copyWith(fontSize: 22),
             ),
             const SizedBox(height: 28),
             if (_error == null) ...[
               const SizedBox(
                 width: 18,
                 height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 1.8,
-                  color: AppTheme.thread,
-                ),
+                child: CircularProgressIndicator(strokeWidth: 2),
               ),
               const SizedBox(height: 18),
               Text('Ich lese mich ein …', style: AppTheme.bodyMuted),
@@ -338,11 +346,12 @@ class _BriefingScreenState extends State<BriefingScreen>
         Expanded(
           child: SingleChildScrollView(
             controller: _scrollController,
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+            padding: const EdgeInsets.fromLTRB(
+                AppTheme.gutter, 8, AppTheme.gutter, 24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(_heading, style: AppTheme.question),
+                Text(_heading, style: AppTheme.display),
                 const SizedBox(height: 24),
                 if (_text.isEmpty && _error == null)
                   Row(
@@ -350,10 +359,7 @@ class _BriefingScreenState extends State<BriefingScreen>
                       const SizedBox(
                         width: 14,
                         height: 14,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 1.6,
-                          color: AppTheme.thread,
-                        ),
+                        child: CircularProgressIndicator(strokeWidth: 2),
                       ),
                       const SizedBox(width: 12),
                       Text(
@@ -375,8 +381,7 @@ class _BriefingScreenState extends State<BriefingScreen>
             ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        BottomActionBar(
           child: PrimaryButton(
             label: 'Gelesen – frag mich',
             onPressed:

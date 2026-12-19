@@ -20,7 +20,7 @@ class RatingBar extends StatelessWidget {
           children: [
             for (final rating in Rating.values) ...[
               Expanded(child: _RatingButton(rating: rating, onRate: onRate)),
-              if (rating != Rating.values.last) const SizedBox(width: 8),
+              if (rating != Rating.values.last) const SizedBox(width: 10),
             ],
           ],
         ),
@@ -35,30 +35,32 @@ class _RatingButton extends StatelessWidget {
   final Rating rating;
   final ValueChanged<Rating> onRate;
 
-  Color get _color => switch (rating) {
-        Rating.again => AppTheme.muted,
-        Rating.shaky => AppTheme.thread,
-        Rating.solid => AppTheme.confirm,
+  (Color ink, Color tint) get _colors => switch (rating) {
+        Rating.again => (AppTheme.muted, AppTheme.surfaceHigh),
+        Rating.shaky => (AppTheme.gap, AppTheme.gapSoft),
+        Rating.solid => (AppTheme.confirm, AppTheme.confirmSoft),
       };
 
   @override
   Widget build(BuildContext context) {
+    final (ink, tint) = _colors;
     return Material(
-      color: AppTheme.surface,
-      borderRadius: BorderRadius.circular(14),
+      color: tint,
+      borderRadius: AppTheme.roundedSmall,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppTheme.roundedSmall,
         onTap: () => onRate(rating),
         child: Container(
-          height: 52,
+          height: AppTheme.buttonHeight,
           alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: _color.withValues(alpha: 0.35)),
-          ),
-          child: Text(
-            rating.label,
-            style: AppTheme.medium.copyWith(fontSize: 14, color: _color),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              rating.label,
+              maxLines: 1,
+              style: AppTheme.button.copyWith(fontSize: 15, color: ink),
+            ),
           ),
         ),
       ),

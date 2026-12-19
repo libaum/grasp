@@ -10,29 +10,33 @@ import '../theme/app_theme.dart';
 Future<bool?> askLearningMode(BuildContext context, String title) {
   return showModalBottomSheet<bool>(
     context: context,
-    backgroundColor: AppTheme.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-    ),
+    isScrollControlled: true,
     builder: (context) => SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 22, 22, 16),
+        padding: const EdgeInsets.fromLTRB(
+            AppTheme.gutter, 0, AppTheme.gutter, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: AppTheme.title),
+            Text('WIE WILLST DU RAN?', style: AppTheme.label),
+            const SizedBox(height: 8),
+            Text(title, style: AppTheme.title.copyWith(fontSize: 20)),
             const SizedBox(height: 20),
             _ModeOption(
+              icon: Icons.menu_book_rounded,
+              tint: AppTheme.pastel(1),
               label: 'Erst lesen',
-              hint: 'Ich schreib dir das Wichtigste auf, danach erklärst du es mir.',
+              hint: 'Ich schreib dir das Wichtigste auf, danach erklärst du '
+                  'es mir.',
               onTap: () => Navigator.of(context).pop(false),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             _ModeOption(
+              icon: Icons.lightbulb_outline_rounded,
+              tint: AppTheme.pastel(0),
               label: 'Frag mich blind',
               hint: 'Du rätst erst selbst – ohne zu lesen. Danach löse ich auf.',
-              accent: true,
               onTap: () => Navigator.of(context).pop(true),
             ),
           ],
@@ -44,41 +48,56 @@ Future<bool?> askLearningMode(BuildContext context, String title) {
 
 class _ModeOption extends StatelessWidget {
   const _ModeOption({
+    required this.icon,
+    required this.tint,
     required this.label,
     required this.hint,
     required this.onTap,
-    this.accent = false,
   });
 
+  final IconData icon;
+  final Color tint;
   final String label;
   final String hint;
   final VoidCallback onTap;
-  final bool accent;
 
   @override
   Widget build(BuildContext context) {
-    final color = accent ? AppTheme.thread : AppTheme.text;
-    return Material(
-      color: AppTheme.surfaceHigh,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: color.withValues(alpha: 0.25)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label,
-                  style: AppTheme.medium.copyWith(fontSize: 16, color: color)),
-              const SizedBox(height: 5),
-              Text(hint, style: AppTheme.caption),
-            ],
+    return DecoratedBox(
+      decoration: AppTheme.card(),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: AppTheme.rounded,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: tint,
+                    borderRadius: AppTheme.roundedSmall,
+                  ),
+                  child: Icon(icon, color: AppTheme.text, size: 22),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label, style: AppTheme.title.copyWith(fontSize: 16)),
+                      const SizedBox(height: 3),
+                      Text(hint, style: AppTheme.caption),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(Icons.chevron_right_rounded, color: AppTheme.faint),
+              ],
+            ),
           ),
         ),
       ),

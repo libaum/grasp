@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../services/api_keys.dart';
 import '../theme/app_theme.dart';
+import '../widgets/primary_button.dart';
 
 /// Eingabe der API-Schlüssel. Im Web der einzige Weg: was in den Build wandert,
 /// steht im ausgelieferten JavaScript und wäre für jeden lesbar.
@@ -86,22 +87,10 @@ class _KeysScreenState extends State<KeysScreen> {
             ),
             const SizedBox(height: 36),
             if (!keys.isBakedIn)
-              Material(
-                color: AppTheme.thread,
-                borderRadius: BorderRadius.circular(14),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: _save,
-                  child: Container(
-                    height: 54,
-                    alignment: Alignment.center,
-                    child: Text(
-                      _saved ? 'Gespeichert' : 'Speichern',
-                      style: AppTheme.medium
-                          .copyWith(fontSize: 15, color: AppTheme.bg),
-                    ),
-                  ),
-                ),
+              PrimaryButton(
+                label: _saved ? 'Gespeichert' : 'Speichern',
+                icon: _saved ? Icons.check_rounded : null,
+                onPressed: _save,
               ),
           ],
         ),
@@ -141,16 +130,14 @@ class _KeyField extends StatelessWidget {
           TextField(
             controller: controller,
             style: AppTheme.body,
-            cursorColor: AppTheme.thread,
             autocorrect: false,
             enableSuggestions: false,
             decoration: InputDecoration(
               hintText: hint,
-              hintStyle: AppTheme.bodyMuted,
-              border: InputBorder.none,
+              prefixIcon: const Icon(Icons.key_rounded,
+                  size: 20, color: AppTheme.faint),
             ),
           ),
-          const Divider(color: AppTheme.faint, height: 1),
         ],
       ],
     );

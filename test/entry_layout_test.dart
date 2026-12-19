@@ -14,7 +14,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> _pumpEntry(
   WidgetTester tester, {
-  Size size = const Size(360, 640),
+  // Hoch genug, dass alle Kategorien ohne Scrollen gebaut werden – getestet
+  // wird Breite und Logik, nicht die Falz.
+  Size size = const Size(360, 1600),
   double textScale = 1.0,
   List<TopicSuggestion> cached = const [],
   String cachedCategory = '',
@@ -49,6 +51,7 @@ Future<void> _pumpEntry(
     ),
   );
   await tester.pump();
+
 }
 
 void main() {
@@ -65,15 +68,15 @@ void main() {
 
   testWidgets('„Los" bleibt aus, solange nichts dasteht', (tester) async {
     await _pumpEntry(tester);
-    final button = tester.widget<TextButton>(
-        find.ancestor(of: find.text('Los'), matching: find.byType(TextButton)));
+    final button = tester.widget<FilledButton>(
+        find.ancestor(of: find.text('Los'), matching: find.byType(FilledButton)));
     expect(button.onPressed, isNull);
 
     await tester.enterText(find.byType(TextField), 'Der Kalte Krieg');
     await tester.pump();
 
-    final enabled = tester.widget<TextButton>(
-        find.ancestor(of: find.text('Los'), matching: find.byType(TextButton)));
+    final enabled = tester.widget<FilledButton>(
+        find.ancestor(of: find.text('Los'), matching: find.byType(FilledButton)));
     expect(enabled.onPressed, isNotNull);
   });
 
@@ -81,7 +84,7 @@ void main() {
   // Systemschrift. Beides hier festgenagelt.
   testWidgets('Kategorie-Kacheln laufen auf schmalem Display nicht über',
       (tester) async {
-    await _pumpEntry(tester, size: const Size(320, 600));
+    await _pumpEntry(tester, size: const Size(320, 1600));
     expect(tester.takeException(), isNull);
     expect(find.text(LearningCategory.all.first.name), findsOneWidget);
   });

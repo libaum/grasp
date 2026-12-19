@@ -17,6 +17,7 @@ import '../services/question_prefetcher.dart';
 import '../theme/app_theme.dart';
 import '../widgets/error_block.dart';
 import '../widgets/mode_sheet.dart';
+import '../widgets/primary_button.dart';
 import 'briefing_screen.dart';
 import 'reading_progress_screen.dart';
 import 'session_screen.dart';
@@ -304,10 +305,7 @@ class _EntryScreenState extends State<EntryScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(
-            _category ?? 'Was willst du durchdringen?',
-            style: AppTheme.title.copyWith(fontSize: 17),
-          ),
+          title: _category == null ? null : Text(_category!),
           leading: inSuggestions
               ? IconButton(
                   icon: const Icon(Icons.arrow_back_rounded),
@@ -326,53 +324,42 @@ class _EntryScreenState extends State<EntryScreen> {
     final hasInput = _inputController.text.trim().isNotEmpty;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+      padding: const EdgeInsets.fromLTRB(
+          AppTheme.gutter, 0, AppTheme.gutter, 36),
       children: [
+        Text('Was willst du durchdringen?', style: AppTheme.display),
+        const SizedBox(height: 20),
         TextField(
           controller: _inputController,
           style: AppTheme.body,
-          cursorColor: AppTheme.thread,
-          maxLines: null,
-          minLines: 3,
+          maxLines: 8,
+          minLines: 4,
+          autofocus: true,
           enabled: !_preparing,
           keyboardType: TextInputType.multiline,
-          decoration: InputDecoration(
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
             hintText: 'Eine Absicht, eine konkrete Frage – oder füg einen '
                 'Artikel, ein Kapitel, deine Notizen ein.',
-            hintStyle: AppTheme.bodyMuted,
-            border: InputBorder.none,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         if (_error != null && !_loading)
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.only(bottom: 12),
             child: ErrorBlock(message: _error!, onRetry: _submit),
           ),
         _SubmitRow(
           preparing: _preparing,
           enabled: hasInput && !_preparing,
+          long: _inputController.text.trim().length >= corpusThreshold,
           onSubmit: _submit,
         ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            style: TextButton.styleFrom(padding: EdgeInsets.zero),
-            onPressed: _preparing ? null : _importEpub,
-            icon: const Icon(
-              Icons.menu_book_outlined,
-              size: 18,
-              color: AppTheme.thread,
-            ),
-            label: Text(
-              'Buch importieren (EPUB)',
-              style: AppTheme.body.copyWith(color: AppTheme.thread),
-            ),
-          ),
-        ),
-        const SizedBox(height: 34),
+        const SizedBox(height: 16),
+        _ImportTile(onTap: _preparing ? null : _importEpub),
+        const SizedBox(height: 36),
         Text('ODER LASS DIR WAS VORSCHLAGEN', style: AppTheme.label),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
         GridView(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -383,12 +370,13 @@ class _EntryScreenState extends State<EntryScreen> {
             mainAxisSpacing: 12,
             crossAxisSpacing: 12,
             mainAxisExtent:
-                150 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0),
+                164 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0),
           ),
           children: [
-            for (final category in LearningCategory.all)
+            for (final (i, category) in LearningCategory.all.indexed)
               _CategoryTile(
                 category: category,
+                tint: AppTheme.pastel(i),
                 onTap: _preparing ? null : () => _open(category.name),
               ),
           ],
@@ -401,7 +389,8 @@ class _EntryScreenState extends State<EntryScreen> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+          padding: const EdgeInsets.fromLTRB(
+              AppTheme.gutter, 4, AppTheme.gutter, 16),
           child: _ScopeToggle(scope: _scope, onChanged: _switchScope),
         ),
         Expanded(child: _buildSuggestionList()),
@@ -416,12 +405,9 @@ class _EntryScreenState extends State<EntryScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(
-                strokeWidth: 1.8,
-                color: AppTheme.thread,
-              ),
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.2),
             ),
             const SizedBox(height: 18),
             Text('Ich such was Gutes …', style: AppTheme.bodyMuted),
@@ -433,7 +419,7 @@ class _EntryScreenState extends State<EntryScreen> {
     if (_error != null) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 40),
+          padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
           child: ErrorBlock(
             message: _error!,
             retryLabel: 'Nochmal',
@@ -444,19 +430,18 @@ class _EntryScreenState extends State<EntryScreen> {
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+      padding: const EdgeInsets.fromLTRB(
+          AppTheme.gutter, 0, AppTheme.gutter, 36),
       itemCount: _suggestions.length + 1,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (context, i) {
         if (i == _suggestions.length) {
           return Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: TextButton(
+            padding: const EdgeInsets.only(top: 12),
+            child: SecondaryButton(
+              label: _loading ? 'Moment …' : 'Andere Vorschläge',
+              icon: Icons.refresh_rounded,
               onPressed: _loading ? null : () => _generate(_category!),
-              child: Text(
-                _loading ? 'Moment …' : 'Andere Vorschläge',
-                style: AppTheme.body.copyWith(color: AppTheme.thread),
-              ),
             ),
           );
         }
@@ -469,7 +454,7 @@ class _EntryScreenState extends State<EntryScreen> {
   }
 }
 
-/// Konkret oder groß: zwei Größen von Vorschlägen, nebeneinander als Chips.
+/// Konkret oder groß: zwei Größen von Vorschlägen als Segmentschalter.
 class _ScopeToggle extends StatelessWidget {
   const _ScopeToggle({required this.scope, required this.onChanged});
 
@@ -478,20 +463,25 @@ class _ScopeToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        for (final option in SuggestionScope.values) ...[
-          _ScopeChip(
-            label: option.label,
-            hint: option == SuggestionScope.broad
-                ? 'ein Thema für Wochen'
-                : 'ein Zusammenhang für heute',
-            selected: option == scope,
-            onTap: () => onChanged(option),
-          ),
-          if (option != SuggestionScope.values.last) const SizedBox(width: 8),
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceHigh,
+        borderRadius: BorderRadius.circular(AppTheme.radiusSmall + 4),
+      ),
+      child: Row(
+        children: [
+          for (final option in SuggestionScope.values)
+            _ScopeChip(
+              label: option.label,
+              hint: option == SuggestionScope.broad
+                  ? 'ein Thema für Wochen'
+                  : 'ein Zusammenhang für heute',
+              selected: option == scope,
+              onTap: () => onChanged(option),
+            ),
         ],
-      ],
+      ),
     );
   }
 }
@@ -511,40 +501,36 @@ class _ScopeChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? AppTheme.thread : AppTheme.muted;
     return Expanded(
-      child: Material(
-        color: selected
-            ? AppTheme.thread.withValues(alpha: 0.12)
-            : AppTheme.surface,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: color.withValues(alpha: selected ? 0.5 : 0.0),
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+          decoration: BoxDecoration(
+            color: selected ? AppTheme.surface : null,
+            borderRadius: AppTheme.roundedSmall,
+            boxShadow: selected ? AppTheme.softShadow : null,
+          ),
+          child: Column(
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                style: AppTheme.semibold.copyWith(
+                  fontSize: 14,
+                  color: selected ? AppTheme.text : AppTheme.muted,
+                ),
               ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: AppTheme.medium.copyWith(fontSize: 14, color: color),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  hint,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTheme.caption.copyWith(fontSize: 11),
-                ),
-              ],
-            ),
+              const SizedBox(height: 2),
+              Text(
+                hint,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTheme.caption.copyWith(fontSize: 12),
+              ),
+            ],
           ),
         ),
       ),
@@ -558,38 +544,53 @@ class _SubmitRow extends StatelessWidget {
   const _SubmitRow({
     required this.preparing,
     required this.enabled,
+    required this.long,
     required this.onSubmit,
   });
 
   final bool preparing;
   final bool enabled;
+  final bool long;
   final VoidCallback onSubmit;
 
   @override
   Widget build(BuildContext context) {
+    final hint = preparing
+        ? 'Ich seh mir das an …'
+        : !enabled
+            ? 'Kurz: ich schreib dir den Stoff. Lang: das ist der Stoff.'
+            : long
+                ? 'Das ist schon der Stoff – es geht direkt los.'
+                : 'Ich schreib dir erst den Stoff dazu.';
     return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        if (preparing) ...[
+        Expanded(
+          child: Text(hint, style: AppTheme.caption),
+        ),
+        const SizedBox(width: 16),
+        if (preparing)
           const SizedBox(
-            width: 14,
-            height: 14,
-            child: CircularProgressIndicator(
-              strokeWidth: 1.6,
-              color: AppTheme.thread,
+            width: 48,
+            height: 48,
+            child: Padding(
+              padding: EdgeInsets.all(13),
+              child: CircularProgressIndicator(strokeWidth: 2.2),
             ),
-          ),
-          const SizedBox(width: 12),
-          Text('Ich seh mir das an …', style: AppTheme.caption),
-        ] else
-          TextButton(
+          )
+        else
+          FilledButton(
             onPressed: enabled ? onSubmit : null,
-            child: Text(
-              'Los',
-              style: AppTheme.medium.copyWith(
-                fontSize: 16,
-                color: enabled ? AppTheme.thread : AppTheme.faint,
-              ),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(96, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Los', maxLines: 1),
+                SizedBox(width: 6),
+                Icon(Icons.arrow_forward_rounded, size: 18),
+              ],
             ),
           ),
       ],
@@ -597,19 +598,85 @@ class _SubmitRow extends StatelessWidget {
   }
 }
 
+/// Ein ganzes Buch statt eines Texts.
+class _ImportTile extends StatelessWidget {
+  const _ImportTile({required this.onTap});
+
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: AppTheme.card(shadow: false),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: AppTheme.rounded,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: AppTheme.pastel(1),
+                    borderRadius: AppTheme.roundedSmall,
+                  ),
+                  child: const Icon(
+                    Icons.menu_book_rounded,
+                    size: 21,
+                    color: AppTheme.text,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Buch importieren',
+                        style: AppTheme.title.copyWith(fontSize: 15),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'EPUB – gefragt wird Kapitel für Kapitel',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.caption,
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right_rounded, color: AppTheme.faint),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _CategoryTile extends StatelessWidget {
-  const _CategoryTile({required this.category, required this.onTap});
+  const _CategoryTile({
+    required this.category,
+    required this.tint,
+    required this.onTap,
+  });
 
   final LearningCategory category;
+  final Color tint;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppTheme.surface,
-      borderRadius: BorderRadius.circular(18),
+      color: tint,
+      borderRadius: AppTheme.rounded,
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: AppTheme.rounded,
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -617,7 +684,15 @@ class _CategoryTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(category.emoji, style: const TextStyle(fontSize: 24)),
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppTheme.surface.withValues(alpha: 0.75),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(category.icon, size: 20, color: AppTheme.text),
+              ),
               Flexible(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -627,18 +702,18 @@ class _CategoryTile extends StatelessWidget {
                       category.name,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTheme.medium.copyWith(
-                        fontSize: 15,
-                        color: AppTheme.text,
-                      ),
+                      style: AppTheme.title.copyWith(fontSize: 15, height: 1.25),
                     ),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 4),
                     Flexible(
                       child: Text(
                         category.hint,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTheme.caption.copyWith(fontSize: 12),
+                        style: AppTheme.caption.copyWith(
+                          fontSize: 12.5,
+                          color: AppTheme.text.withValues(alpha: 0.6),
+                        ),
                       ),
                     ),
                   ],
@@ -660,21 +735,34 @@ class _SuggestionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppTheme.surface,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(suggestion.title, style: AppTheme.body),
-              const SizedBox(height: 6),
-              Text(suggestion.teaser, style: AppTheme.caption),
-            ],
+    return DecoratedBox(
+      decoration: AppTheme.card(),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: AppTheme.rounded,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 14, 18),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        suggestion.title,
+                        style: AppTheme.title.copyWith(fontSize: 16),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(suggestion.teaser, style: AppTheme.caption),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                const Icon(Icons.chevron_right_rounded, color: AppTheme.faint),
+              ],
+            ),
           ),
         ),
       ),

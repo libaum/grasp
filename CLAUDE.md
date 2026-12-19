@@ -231,8 +231,19 @@ verwässert, baut eine andere App:
   `session_screen` (der Loop, inkl. Blind-Zweig und Zoom-Angeboten am Ende).
   Die Wahl lesen/blind fragt `lib/widgets/mode_sheet.dart` ab – **vor** dem
   Briefing, sonst hätte man beim Blind-Modus schon gelesen.
-- **`lib/theme/app_theme.dart`** — alle Farben und Textstile. Keine
-  Inline-Farben in Widgets.
+- **`lib/theme/app_theme.dart`** — alle Farben, Maße und Textstile. Keine
+  Inline-Farben in Widgets. Hell und ruhig: warmes Papier (`bg`), weiße
+  Karten (`card()`), Lavendel-Tinte als Akzent (`thread`/`threadSoft`),
+  Salbei für „das saß" (`confirm`), Pfirsich für die Lücke (`gap`),
+  Pastellflächen (`pastel(i)`) nur als Hintergrund, nie als Schrift.
+- **`lib/widgets/primary_button.dart`** — das Button-System:
+  `PrimaryButton` (gefüllt, die eine Hauptaktion), `SecondaryButton`
+  (getönt), `QuietButton` (Text), `BottomActionBar` (feste Leiste unten).
+  Beschriftungen brechen nie um – lieber kleiner gesetzt.
+- **`test/screens/`** — rendert jeden Screen mit Beispieldaten als PNG für
+  Design-Reviews: `SCREENS=1 flutter test test/screens --update-goldens`,
+  Bilder in `test/screens/goldens/` (gitignored). Ohne `SCREENS=1`
+  übersprungen.
 
 ## Bewusst (noch) nicht drin
 

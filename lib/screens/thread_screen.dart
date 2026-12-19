@@ -66,12 +66,13 @@ class _ThreadScreenState extends State<ThreadScreen> {
           children: [
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
+                padding: const EdgeInsets.fromLTRB(
+                    AppTheme.gutter, 4, AppTheme.gutter, 24),
                 children: [
-                  Text(thread.title, style: AppTheme.question),
+                  Text(thread.title, style: AppTheme.display),
                   const SizedBox(height: 8),
                   Text(_meta(thread), style: AppTheme.caption),
-                  const SizedBox(height: 30),
+                  const SizedBox(height: 32),
                   if (thread.isBook) ...[
                     Text('LESESTAND', style: AppTheme.label),
                     const SizedBox(height: 12),
@@ -84,22 +85,24 @@ class _ThreadScreenState extends State<ThreadScreen> {
                   else
                     _Preview(thread: thread),
                   if (thread.corpus.length > previewChars || _expanded)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        style: TextButton.styleFrom(
-                          padding: EdgeInsets.zero,
-                          minimumSize: const Size(0, 36),
-                        ),
-                        onPressed: () => setState(() => _expanded = !_expanded),
-                        child: Text(
-                          _expanded ? 'Zuklappen' : 'Ganzen Text lesen',
-                          style: AppTheme.body.copyWith(color: AppTheme.thread),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: SecondaryButton(
+                          expand: false,
+                          compact: true,
+                          icon: _expanded
+                              ? Icons.unfold_less_rounded
+                              : Icons.unfold_more_rounded,
+                          label: _expanded ? 'Zuklappen' : 'Ganzen Text lesen',
+                          onPressed: () =>
+                              setState(() => _expanded = !_expanded),
                         ),
                       ),
                     ),
                   ],
-                  const SizedBox(height: 30),
+                  const SizedBox(height: 36),
                   Text('BISHER ERKLÄRT', style: AppTheme.label),
                   const SizedBox(height: 12),
                   if (thread.history.isEmpty)
@@ -112,8 +115,7 @@ class _ThreadScreenState extends State<ThreadScreen> {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+            BottomActionBar(
               child: PrimaryButton(
                 label: _buttonLabel(thread),
                 onPressed: () => Navigator.of(context).push(
@@ -227,27 +229,33 @@ class _AttemptTile extends StatelessWidget {
         attempt.usedEscapeHatch ? 'zeigen lassen' : attempt.rating.label;
     final gap = attempt.gap.replaceAll(RegExp(r'\s+'), ' ').trim();
 
+    final solid = attempt.rating == Rating.solid && !attempt.usedEscapeHatch;
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      decoration: BoxDecoration(
-        color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(14),
-      ),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      decoration: AppTheme.card(shadow: false),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(child: Text(head, style: AppTheme.body)),
+              Expanded(
+                child: Text(head, style: AppTheme.title.copyWith(fontSize: 15)),
+              ),
               const SizedBox(width: 12),
-              Text(
-                status,
-                style: AppTheme.caption.copyWith(
-                  color:
-                      attempt.rating == Rating.solid && !attempt.usedEscapeHatch
-                          ? AppTheme.confirm
-                          : AppTheme.thread,
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(
+                  color: solid ? AppTheme.confirmSoft : AppTheme.gapSoft,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  status,
+                  style: AppTheme.semibold.copyWith(
+                    fontSize: 12,
+                    color: solid ? AppTheme.confirm : AppTheme.gap,
+                  ),
                 ),
               ),
             ],
@@ -261,8 +269,11 @@ class _AttemptTile extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ],
-          const SizedBox(height: 6),
-          Text(_date(attempt.at), style: AppTheme.caption),
+          const SizedBox(height: 8),
+          Text(
+            _date(attempt.at),
+            style: AppTheme.caption.copyWith(color: AppTheme.faint),
+          ),
         ],
       ),
     );
@@ -283,33 +294,54 @@ class _BookProgress extends StatelessWidget {
     final read = thread.readableSections.length;
     final total = thread.sections.length;
     final last = read == 0 ? null : thread.readableSections.last.title;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('$read von $total Kapiteln gelesen', style: AppTheme.body),
-        if (last != null) ...[
-          const SizedBox(height: 4),
-          Text('Zuletzt: $last', style: AppTheme.caption),
-        ],
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(
-            style: TextButton.styleFrom(
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(0, 36),
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: AppTheme.card(shadow: false),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text('$read', style: AppTheme.display),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text('von $total Kapiteln gelesen',
+                    style: AppTheme.bodyMuted),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: LinearProgressIndicator(
+              value: total == 0 ? 0 : read / total,
+              minHeight: 8,
             ),
+          ),
+          if (last != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              'Zuletzt: ${chapterName(last)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTheme.caption,
+            ),
+          ],
+          const SizedBox(height: 16),
+          SecondaryButton(
+            compact: true,
+            icon: Icons.bookmark_outline_rounded,
+            label: 'Weitergelesen? Lesestand ändern',
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) => ReadingProgressScreen(threadId: thread.id),
               ),
             ),
-            child: Text(
-              'Weitergelesen? Lesestand ändern',
-              style: AppTheme.body.copyWith(color: AppTheme.thread),
-            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

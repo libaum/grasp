@@ -22,7 +22,7 @@ class MicButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isRecording ? AppTheme.thread : AppTheme.text;
+    final double grow = isRecording ? 28 * min(1.0, level) : 0.0;
     return Semantics(
       button: true,
       label: isRecording ? 'Erklärung beenden' : 'Erklären',
@@ -30,37 +30,34 @@ class MicButton extends StatelessWidget {
         onTap: enabled ? onTap : null,
         behavior: HitTestBehavior.opaque,
         child: SizedBox(
-          width: 104,
-          height: 104,
+          width: 124,
+          height: 124,
           child: Stack(
             alignment: Alignment.center,
             children: [
-              if (isRecording)
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 120),
-                  width: 80 + 24 * min(1.0, level),
-                  height: 80 + 24 * min(1.0, level),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppTheme.thread.withValues(alpha: 0.10),
-                  ),
+              // Ruhiger Hof um den Knopf; beim Sprechen atmet er mit dem Pegel.
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                width: 96 + grow,
+                height: 96 + grow,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppTheme.threadSoft,
                 ),
-              Container(
+              ),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
                 width: 76,
                 height: 76,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: isRecording ? AppTheme.thread : AppTheme.surfaceHigh,
-                  border: Border.all(
-                    color: isRecording ? AppTheme.thread : AppTheme.faint,
-                    width: 1,
-                  ),
+                  color: enabled ? AppTheme.thread : AppTheme.faint,
+                  boxShadow: enabled ? AppTheme.softShadow : null,
                 ),
                 child: Icon(
-                  isRecording ? Icons.stop_rounded : Icons.mic_none_rounded,
-                  size: 30,
-                  color:
-                      isRecording ? AppTheme.bg : color.withValues(alpha: 0.9),
+                  isRecording ? Icons.stop_rounded : Icons.mic_rounded,
+                  size: 32,
+                  color: AppTheme.onAccent,
                 ),
               ),
             ],

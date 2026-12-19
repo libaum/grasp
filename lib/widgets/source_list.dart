@@ -26,13 +26,14 @@ class SourceList extends StatelessWidget {
               Uri.parse(source.uri),
               mode: LaunchMode.externalApplication,
             ),
+            borderRadius: AppTheme.roundedSmall,
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
+              padding: const EdgeInsets.symmetric(vertical: 8),
               child: Row(
                 children: [
                   const Icon(Icons.north_east_rounded,
-                      size: 13, color: AppTheme.faint),
-                  const SizedBox(width: 8),
+                      size: 14, color: AppTheme.thread),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       source.title,
