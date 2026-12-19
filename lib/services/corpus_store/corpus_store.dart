@@ -51,3 +51,37 @@ class PrefsCorpusStore implements CorpusStore {
 Map<String, String> decodeTexts(String raw) =>
     (jsonDecode(raw) as Map<String, dynamic>)
         .map((k, v) => MapEntry(k, v as String));
+
+/// Liest zuerst aus [primary]; was dort fehlt, aber noch in [legacy] liegt,
+/// zieht beim ersten Lesen um. So wandern Bücher aus localStorage nach
+/// IndexedDB, ohne dass jemand etwas tun muss.
+class MigratingCorpusStore implements CorpusStore {
+  MigratingCorpusStore(this.primary, this.legacy);
+
+  final CorpusStore primary;
+  final CorpusStore legacy;
+
+  @override
+  Future<Map<String, String>?> read(String threadId) async {
+    final found = await primary.read(threadId);
+    if (found != null) return found;
+    final old = await legacy.read(threadId);
+    if (old == null) return null;
+    await primary.write(threadId, old);
+    // Erst nach erfolgreichem Schreiben weg – sonst wäre der Text nirgends.
+    await legacy.delete(threadId);
+    return old;
+  }
+
+  @override
+  Future<void> write(String threadId, Map<String, String> texts) async {
+    await primary.write(threadId, texts);
+    await legacy.delete(threadId);
+  }
+
+  @override
+  Future<void> delete(String threadId) async {
+    await primary.delete(threadId);
+    await legacy.delete(threadId);
+  }
+}

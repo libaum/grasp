@@ -24,14 +24,14 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
 
-        manifestPlaceholders["appLabel"] = "grasp"
+        manifestPlaceholders["appLabel"] = "Loom"
     }
 
     buildTypes {
         debug {
             // Eigene applicationId, damit Debug und Release nebeneinander laufen.
             applicationIdSuffix = ".debug"
-            manifestPlaceholders["appLabel"] = "grasp DEBUG"
+            manifestPlaceholders["appLabel"] = "Loom DEBUG"
         }
         release {
             // TODO: Add your own signing config for the release build.

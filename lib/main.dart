@@ -10,7 +10,8 @@ import 'screens/home_screen.dart';
 import 'services/api_keys.dart';
 import 'services/corpus_store/corpus_store.dart';
 import 'services/corpus_store/platform_stub.dart'
-    if (dart.library.io) 'services/corpus_store/file_corpus_store.dart';
+    if (dart.library.io) 'services/corpus_store/file_corpus_store.dart'
+    if (dart.library.js_interop) 'services/corpus_store/idb_corpus_store.dart';
 import 'services/persistent_storage_stub.dart'
     if (dart.library.js_interop) 'services/persistent_storage_web.dart';
 import 'services/discovery_service.dart';
@@ -28,8 +29,9 @@ Future<void> main() async {
   final keys = ApiKeys(prefs);
   // Ein HTTP-Client für alle Gemini-Aufrufe.
   final gemini = GeminiClient(keys: keys, prefs: prefs);
-  // Buchtexte: auf dem Gerät als Dateien, im Browser in localStorage.
-  final corpus = await openPlatformCorpusStore() ?? PrefsCorpusStore(prefs);
+  // Buchtexte: auf dem Gerät als Dateien, im Browser in IndexedDB.
+  final corpus =
+      await openPlatformCorpusStore(prefs) ?? PrefsCorpusStore(prefs);
   final library = LibraryProvider(prefs, corpus: corpus);
   // Ein paar Millisekunden – dafür steht kein Buch kurz ohne Text da.
   await library.loaded;
@@ -59,7 +61,7 @@ class GraspApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'grasp',
+      title: 'Loom',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.theme,
       home: const HomeScreen(),

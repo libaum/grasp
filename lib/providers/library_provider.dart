@@ -11,6 +11,7 @@ import '../models/rating.dart';
 import '../models/sr_state.dart';
 import '../models/thread.dart';
 import '../models/upcoming_question.dart';
+import '../services/backup.dart';
 import '../services/corpus_store/corpus_store.dart';
 import '../services/scheduler.dart';
 
@@ -282,6 +283,38 @@ class LibraryProvider extends ChangeNotifier {
     _replace(thread.copyWith(title: title.trim()));
     await _save();
     notifyListeners();
+  }
+
+  /// Alle Threads als Sicherungsdatei – mit Buchtexten, ohne Schlüssel.
+  Future<String> exportBackup({DateTime? at}) async {
+    await loaded;
+    return Backup.encode(_threads, at: at ?? DateTime.now());
+  }
+
+  /// Eine Sicherung einspielen, ohne etwas zu verlieren: Unbekanntes kommt
+  /// dazu; einen vorhandenen Thread ersetzt die Sicherung nur, wenn sie
+  /// mehr Erklär-Historie hat – sonst wäre der neuere Stand weg.
+  Future<ImportResult> importBackup(List<Thread> imported) async {
+    await loaded;
+    var added = 0, updated = 0, unchanged = 0;
+    for (final thread in imported) {
+      final existing = threadById(thread.id);
+      if (existing == null) {
+        if (thread.isBook) await _storeTexts(thread);
+        _threads = [..._threads, thread];
+        added++;
+      } else if (thread.history.length > existing.history.length) {
+        if (thread.isBook) await _storeTexts(thread);
+        _replace(thread);
+        updated++;
+      } else {
+        unchanged++;
+      }
+    }
+    _threads.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    await _save();
+    notifyListeners();
+    return ImportResult(added: added, updated: updated, unchanged: unchanged);
   }
 
   Future<void> _storeIfBook(String threadId) async {

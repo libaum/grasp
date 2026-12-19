@@ -5,6 +5,7 @@ import '../models/thread.dart';
 import '../providers/library_provider.dart';
 import '../services/api_keys.dart';
 import '../theme/app_theme.dart';
+import '../widgets/backup_menu.dart';
 import '../widgets/thread_status.dart';
 import 'briefing_screen.dart';
 import 'entry_screen.dart';
@@ -31,7 +32,7 @@ class HomeScreen extends StatelessWidget {
             context,
           ).push(MaterialPageRoute(builder: (_) => const TimingScreen())),
           child: Text(
-            'grasp',
+            'loom',
             style: AppTheme.title.copyWith(fontSize: 22, letterSpacing: -0.5),
           ),
         ),
@@ -44,7 +45,8 @@ class HomeScreen extends StatelessWidget {
                 context,
               ).push(MaterialPageRoute(builder: (_) => const KeysScreen())),
             ),
-          const SizedBox(width: 8),
+          const BackupMenu(),
+          const SizedBox(width: 4),
         ],
       ),
       body: ListView(

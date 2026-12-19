@@ -62,7 +62,7 @@ class _KeysScreenState extends State<KeysScreen> {
                   ? 'Beide Schlüssel stecken schon im Build – hier gibt es '
                       'nichts zu tun.'
                   : kIsWeb
-                      ? 'grasp läuft ohne eigenen Server. Deine Schlüssel '
+                      ? 'Loom läuft ohne eigenen Server. Deine Schlüssel '
                           'bleiben in diesem Browser und gehen nur an Google '
                           'und Deepgram.'
                       : 'Ohne Schlüssel kann ich weder Fragen erzeugen noch '

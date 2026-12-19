@@ -1,4 +1,11 @@
-# grasp
+# Loom (Repo/Paket: grasp)
+
+Arbeitsname der App ist **Loom** – so heißt sie überall, wo der Nutzer es
+sieht (App-Titel, Startbildschirm, Web-Titel, Texte). Paket-ID, Repo-Name,
+Web-URL, Speicherschlüssel (`grasp_*`), IndexedDB `grasp` und das
+Sicherungsformat `grasp-backup` bleiben beim alten Namen: sie zu ändern
+hieße, Installationen und gespeicherte Daten zu verlieren.
+
 
 Android-Flutter-App zum Lernen von **Zusammenhängen** statt Fakten. Im Loop
 erklärt der Nutzer eine Frage frei per Sprache, die App bestätigt, was saß, und
@@ -141,15 +148,31 @@ seinen Stoff.
 Die Kapiteltexte liegen **nicht** im Thread-Index (`grasp_threads_v1`, wird
 bei jeder Einschätzung neu geschrieben), sondern im `CorpusStore`
 (`lib/services/corpus_store/`): auf dem Gerät eine Datei pro Buch
-(`FileCorpusStore`, App-Verzeichnis `corpus/`), im Browser ein eigener
-Schlüssel `grasp_corpus_v1_<id>` (`PrefsCorpusStore`). Geschrieben wird nur
+(`FileCorpusStore`, App-Verzeichnis `corpus/`), im Browser IndexedDB
+(`IdbCorpusStore`, Datenbank `grasp`, Speicher `corpus`). Was noch unter
+`grasp_corpus_v1_<id>` in localStorage liegt (`PrefsCorpusStore`, auch der
+Rückfall ohne IndexedDB), zieht beim ersten Lesen um
+(`MigratingCorpusStore`). Die Plattform wählt `main()` per bedingtem Import. Geschrieben wird nur
 beim Import, gelesen einmal beim Start (`LibraryProvider.loaded`, `main()`
 wartet darauf). Im Index steht dafür `textsStored: true` und die Kapitel ohne
 `text`. Bücher, die noch mit Text im Index liegen, ziehen beim Start einmal
 um. Fehlt der Text im Speicher, bleibt die Markierung stehen – nichts wird
-mit leerem Text überschrieben. Grenze im Browser: localStorage fasst etwa
-5 MB für alles, also nur wenige Bücher. `path_provider` ist auf Versionen
+mit leerem Text überschrieben. Der Index selbst bleibt in localStorage
+(dort ~5 MB Grenze, für Threads und Historie reichlich). Im Web fragt
+`main()` per `navigator.storage.persist()` an, dass der Browser nicht von
+selbst räumt. `path_provider` ist auf Versionen
 ohne JNI gepinnt (siehe `pubspec.yaml`).
+
+## Sicherung
+
+Alle Daten liegen nur auf dem Gerät bzw. im Browser – kein Server, kein
+Abgleich. Deshalb gibt es im Menü oben rechts auf dem Home-Screen
+(`lib/widgets/backup_menu.dart`) „Alles sichern“ / „Sicherung einspielen“:
+eine JSON-Datei mit allen Threads samt Buchtexten und Historie
+(`lib/services/backup.dart`), **ohne API-Schlüssel**. Einspielen verliert
+nie etwas: Unbekanntes kommt dazu, ein vorhandener Thread wird nur ersetzt,
+wenn die Sicherung mehr Erklär-Historie hat
+(`LibraryProvider.importBackup`).
 
 ## Die drei Regeln, die das Produkt ausmachen
 

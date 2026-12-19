@@ -1,5 +1,8 @@
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'corpus_store.dart';
 
-/// Ohne dart:io (Web) gibt es keinen Dateispeicher – der Aufrufer nimmt
-/// dann den [PrefsCorpusStore].
-Future<CorpusStore?> openPlatformCorpusStore() async => null;
+/// Weder Dateien noch IndexedDB – der Aufrufer nimmt dann den
+/// [PrefsCorpusStore].
+Future<CorpusStore?> openPlatformCorpusStore(SharedPreferences prefs) async =>
+    null;

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'corpus_store.dart';
 
@@ -44,4 +45,5 @@ class FileCorpusStore implements CorpusStore {
   }
 }
 
-Future<CorpusStore?> openPlatformCorpusStore() => FileCorpusStore.open();
+Future<CorpusStore?> openPlatformCorpusStore(SharedPreferences prefs) =>
+    FileCorpusStore.open();
