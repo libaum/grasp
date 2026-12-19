@@ -1,72 +1,108 @@
-# grasp
+# Loom
 
-Lern-App für **Zusammenhänge statt Fakten**. Die App stellt dir eine Frage, du
-erklärst sie frei per Sprache, und sie benennt, was saß, und ergänzt genau einen
-Faden, den du übersprungen hast. Danach schätzt du dich selbst ein — das
-steuert, wann der Zusammenhang wiederkommt.
+A learning app for **connections, not facts**. Loom asks you a question, you
+explain the answer out loud in your own words, and it tells you what landed —
+then adds exactly one thread you skipped. Afterwards you rate yourself, and
+that decides when the topic comes back.
 
-Sie benotet nicht. Und sie fragt nur ab, was du auch gesehen hast.
+It never grades you. And it only ever asks about material you have actually
+seen.
 
-## Woher der Stoff kommt
+> *Loom* is the working name. The repository, package id and web address still
+> use the original name `grasp`.
 
-**Generiert** — der Normalfall, wenn du nichts mitbringst: Kategorie wählen,
-konkrete Themen vorgeschlagen bekommen („Was zwang Japan zur Öffnung nach über
-200 Jahren Isolation?"), und die App schreibt dir ein kurzes Briefing dazu. Es
-ist per Google-Search-Grounding belegt und zeigt seine Quellen — die Fragen
-kommen dann aus diesem Briefing, nicht aus dem Nichts.
+## How it works
 
-**Eigenes Material** — ein Feld, in das alles rein kann: Artikel, Chatverlauf,
-Notizen. Bevor das Thema angelegt wird, siehst du die erzeugten Fragen und
-wirfst raus, was dich nicht interessiert.
+Every question is generated fresh from two ingredients: the material (the
+"corpus") and your own explanation history. There is no question bank — what
+was shaky comes back from a different angle, what you got right becomes the
+stepping stone to the next connection.
 
-Vor jedem generierten Thema wählst du, wie du ran willst: **erst lesen** oder
-**blind raten**. Blind heißt, du bekommst nur einen Anker und rätst — danach
-löst die App auf, ausgehend von deinem eigenen Gedanken. Das gilt für den ersten
-Durchgang; danach ist der Stoff berührt und wird normal abgefragt.
+The escape hatch **"Weiß nicht – sag's mir"** ("don't know – tell me") is
+always one tap away and never commented on.
 
-Im Loop ist „Weiß nicht — sag's mir" immer einen Tap entfernt und wird nie
-kommentiert.
+## Where the material comes from
 
-## Schlüssel
+There is one input field. What happens depends on what you type:
 
-Gebraucht werden ein **Gemini**-Schlüssel (Themen, Briefings, Rückmeldung,
-[aistudio.google.com/apikey](https://aistudio.google.com/apikey)) und ein
-**Deepgram**-Schlüssel (Live-Transkription,
+- **A short intent or question** ("Why did Japan attack Pearl Harbor?") — Loom
+  writes a short briefing on it, grounded with Google Search and showing its
+  sources. Questions are then drawn from that briefing, not from thin air.
+- **A long text** (article, chapter, notes) — that *is* the material; Loom
+  titles it and you start right away.
+- **A book (EPUB)** — split into chapters along its table of contents. You mark
+  how far you have read, and Loom only asks about chapters you have read — one
+  chapter per question.
+- **No idea yet?** Pick a category and get topic suggestions.
+
+Before a generated topic you choose how to approach it: **read first**, or
+**guess blind** — you get a single anchor and reason your way in, then Loom
+resolves it starting from your own idea.
+
+## Your data
+
+There is no backend. Everything — topics, books, explanation history, API keys
+— stays on your device:
+
+- **Android:** in app storage; book texts as one file per book.
+- **Web:** in the browser's storage for the site; book texts in IndexedDB, so
+  there is room for a whole library. The app asks the browser for persistent
+  storage so it isn't cleared on its own.
+
+Requests only go out to Google (Gemini: questions, briefings, feedback) and
+Deepgram (live transcription). Data is not synced between devices.
+
+**Backups:** the menu (⋮) on the home screen has *Alles sichern* (back up
+everything) and *Sicherung einspielen* (restore). A backup is a single JSON
+file with all topics, book texts and history — **without** your API keys.
+Restoring never loses anything: new topics are added, an existing topic is only
+replaced if the backup has more history. This is also how you move between
+devices or from the Android app to the web app.
+
+## Keys
+
+You need a **Gemini** key (topics, briefings, feedback —
+[aistudio.google.com/apikey](https://aistudio.google.com/apikey)) and a
+**Deepgram** key (live transcription —
 [console.deepgram.com](https://console.deepgram.com)).
+
+## Web app
+
+Live at **https://libaum.github.io/grasp/**. On your phone, open it in Chrome →
+menu → *Add to Home screen* / *Install app*, and it runs like a native app.
+Updates arrive automatically.
+
+The web build **never** contains keys — anything in the build ends up in the
+public JavaScript. Everyone enters their own keys in the app (key icon, top
+right); they stay in that browser. The microphone requires HTTPS or localhost.
+
+Every push to `main` builds and deploys via GitHub Pages
+(`.github/workflows/deploy-web.yml`). One-time setup: Settings → Pages → Source
+→ "GitHub Actions". On a free GitHub plan, Pages requires a public repository.
+
+```bash
+flutter run -d chrome            # deliberately without dart-defines
+flutter build web --release
+```
 
 ## Android
 
 ```bash
-cp dart_defines.example.json dart_defines.json   # Schlüssel eintragen
-./install_debug.sh                               # auf angeschlossenem Gerät starten
-./install_release.sh                             # Release-Build installieren und starten
+cp dart_defines.example.json dart_defines.json   # add your keys
+./install_debug.sh                               # run on a connected device
+./install_release.sh                             # install and start a release build
 ```
 
-`dart_defines.json` ist gitignored und wird beim Bauen eingebacken.
+`dart_defines.json` is gitignored and baked into the build. Never commit it.
 
-## Web
-
-```bash
-flutter run -d chrome                            # bewusst ohne dart-defines
-flutter build web --release
-```
-
-Im Web werden die Schlüssel **nicht** eingebaut — alles, was in den Build
-wandert, steht im ausgelieferten JavaScript und wäre öffentlich. Stattdessen
-trägt sie jeder selbst in der App ein (Schlüssel-Symbol oben rechts); sie
-bleiben im Browser-Speicher des jeweiligen Geräts. Das Mikrofon braucht HTTPS
-oder localhost.
-
-Jeder Push auf `main` baut und veröffentlicht die Web-Version über GitHub Pages
-(`.github/workflows/deploy-web.yml`). Einmalig einzurichten: Settings → Pages →
-Source auf „GitHub Actions" stellen; das Repo muss dafür öffentlich sein.
-
-## Entwicklung
+## Development
 
 ```bash
 flutter analyze
 flutter test
+SCREENS=1 flutter test test/screens --update-goldens   # render every screen as PNG
 ```
 
-Kein Backend: alles liegt lokal in `shared_preferences`, die Aufrufe an Gemini
-und Deepgram gehen direkt aus der App raus.
+Architecture notes, product rules and conventions are in
+[`CLAUDE.md`](CLAUDE.md) (German); the original concept is in
+[`concept.md`](concept.md).
