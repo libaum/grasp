@@ -190,7 +190,7 @@ class SessionProvider extends ChangeNotifier {
   void _restore(PendingTurn pending, Thread thread) {
     _question = pending.question;
     _next = pending.next;
-    _nextSections = thread.sections.length;
+    _nextSections = thread.readableSections.length;
     _transcript = pending.transcript;
     _feedback = Feedback(
       confirmed: pending.confirmed,
@@ -275,9 +275,10 @@ class SessionProvider extends ChangeNotifier {
 
     try {
       _question = await _gemini.nextQuestion(
-        corpus: current.corpus,
+        corpus: current.readableCorpus,
         history: current.history,
         blind: isGuessing,
+        book: _bookOf(current),
       );
       _phase = SessionPhase.asking;
       _persistTurn();
@@ -294,11 +295,12 @@ class SessionProvider extends ChangeNotifier {
     if (_next != null) return;
     final t = thread;
     if (t == null) return;
-    final sections = t.sections.length;
+    final sections = t.readableSections.length;
     try {
       final next = await _gemini.nextQuestion(
-        corpus: t.corpus,
+        corpus: t.readableCorpus,
         history: t.history,
+        book: _bookOf(t),
         // Nach dem ersten Versuch ist der Stoff berührt – geraten wird nur
         // beim allerersten Mal.
         blind: false,
@@ -448,7 +450,7 @@ class SessionProvider extends ChangeNotifier {
       transcript: _transcript,
       feedback:
           _revealed ? Feedback(gap: current.keyPoints.join(' ')) : _feedback,
-      corpus: t.corpus,
+      corpus: t.contextFor(current.sectionId),
       ask: trimmed,
     )
         .listen(
@@ -524,6 +526,7 @@ class SessionProvider extends ChangeNotifier {
         gap: _revealed ? current.keyPoints.join(' · ') : _feedback.gap,
         rating: rating,
         usedEscapeHatch: _revealed,
+        sectionId: current.sectionId,
       ),
     );
     _ratings.add(rating);
@@ -535,7 +538,7 @@ class SessionProvider extends ChangeNotifier {
     }
 
     final next = _next;
-    final fresh = next != null && _nextSections == thread?.sections.length;
+    final fresh = next != null && _nextSections == thread?.readableSections.length;
     if (!fresh) {
       _next = null;
       // Die bewertete Frage darf nicht liegen bleiben – sonst stünde sie
@@ -587,15 +590,16 @@ class SessionProvider extends ChangeNotifier {
     if (t == null || t.upcomingQuestion != null) return;
     try {
       final question = await _gemini.nextQuestion(
-        corpus: t.corpus,
+        corpus: t.readableCorpus,
         history: t.history,
+        book: _bookOf(t),
       );
       // Inzwischen weitergelernt oder Stoff angehängt? Dann passt sie nicht
       // mehr – [Thread.upcomingQuestion] würde sie ohnehin verwerfen.
       final now = thread;
       if (now == null ||
           now.history.length != t.history.length ||
-          now.sections.length != t.sections.length) {
+          now.readableSections.length != t.readableSections.length) {
         return;
       }
       await _library.setUpcoming(
@@ -603,7 +607,7 @@ class SessionProvider extends ChangeNotifier {
         UpcomingQuestion(
           question: question,
           historyLength: t.history.length,
-          sectionCount: t.sections.length,
+          sectionCount: t.readableSections.length,
         ),
       );
     } on Object {
@@ -619,7 +623,8 @@ class SessionProvider extends ChangeNotifier {
   void _loadZoomOffers() {
     final discovery = _discovery;
     final t = thread;
-    if (_zoomStarted || discovery == null || t == null) return;
+    // Ein Buch wächst nicht durch generierte Sektionen – es hat seinen Stoff.
+    if (_zoomStarted || discovery == null || t == null || t.isBook) return;
     _zoomStarted = true;
     _zoomLoading = true;
     notifyListeners();
@@ -632,6 +637,11 @@ class SessionProvider extends ChangeNotifier {
       notifyListeners();
     });
   }
+
+  /// Bei Büchern steht pro Frage nur ein Kapitel im Prompt.
+  static BookContext? _bookOf(Thread t) => t.isBook
+      ? BookContext(title: t.title, readable: t.readableSections)
+      : null;
 
   void _resetTurn() {
     _liveText = '';

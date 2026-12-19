@@ -16,6 +16,7 @@ class Attempt {
     required this.rating,
     this.focus = '',
     this.usedEscapeHatch = false,
+    this.sectionId = '',
   });
 
   final DateTime at;
@@ -40,6 +41,10 @@ class Attempt {
   /// True, wenn der Nutzer „Weiß nicht – sag's mir" genutzt hat.
   final bool usedEscapeHatch;
 
+  /// Die Sektion, aus der die Frage kam (nur bei Büchern). Daran sieht die
+  /// Fokuswahl, welche Kapitel schon dran waren und wie sie saßen.
+  final String sectionId;
+
   Map<String, dynamic> toJson() => {
         'at': at.toIso8601String(),
         'question': question,
@@ -49,6 +54,7 @@ class Attempt {
         'gap': gap,
         'rating': rating.name,
         'usedEscapeHatch': usedEscapeHatch,
+        if (sectionId.isNotEmpty) 'sectionId': sectionId,
       };
 
   factory Attempt.fromJson(Map<String, dynamic> json) => Attempt(
@@ -60,5 +66,6 @@ class Attempt {
         gap: json['gap'] as String? ?? '',
         rating: Rating.fromName(json['rating'] as String? ?? 'shaky'),
         usedEscapeHatch: json['usedEscapeHatch'] as bool? ?? false,
+        sectionId: json['sectionId'] as String? ?? '',
       );
 }

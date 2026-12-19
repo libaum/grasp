@@ -12,6 +12,7 @@ class Question {
     this.anchor = '',
     this.contested = false,
     this.focus = '',
+    this.sectionId = '',
   });
 
   final String text;
@@ -33,12 +34,17 @@ class Question {
   /// ohne dass ganze Transkripte in den Prompt müssen.
   final String focus;
 
+  /// Aus welcher Sektion die Frage gezogen wurde – nur bei Büchern gesetzt,
+  /// wo pro Frage nur ein Kapitel im Prompt steht. Leer sonst.
+  final String sectionId;
+
   Map<String, dynamic> toJson() => {
         'text': text,
         'keyPoints': keyPoints,
         'anchor': anchor,
         'contested': contested,
         'focus': focus,
+        if (sectionId.isNotEmpty) 'sectionId': sectionId,
       };
 
   factory Question.fromJson(Map<String, dynamic> json) => Question(
@@ -49,5 +55,6 @@ class Question {
         anchor: json['anchor'] as String? ?? '',
         contested: json['contested'] as bool? ?? false,
         focus: json['focus'] as String? ?? '',
+        sectionId: json['sectionId'] as String? ?? '',
       );
 }

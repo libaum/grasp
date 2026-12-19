@@ -69,6 +69,35 @@ Was er zu diesem Text schon erklärt hat (ältestes zuerst):
 $history
 ''';
 
+  /// Ein Buch passt nicht in einen Prompt: hier steht ein Kapitel im Volltext,
+  /// dazu das Inhaltsverzeichnis des Gelesenen zur Orientierung.
+  static String nextQuestionBookUser({
+    required String bookTitle,
+    required String outline,
+    required String chapterTitle,
+    required String chapter,
+    required String history,
+  }) =>
+      '''
+Der Text ist ein Kapitel aus dem Buch „$bookTitle“. Der Nutzer liest das Buch
+und hat bisher diese Kapitel gelesen:
+
+$outline
+
+Die Frage muss sich aus DIESEM Kapitel beantworten lassen – sein Text steht
+unten. Du darfst sie an frühere Kapitel anknüpfen, die du nur dem Titel nach
+kennst („Wie passt das zu …?“), aber frag keine Einzelheiten ab, die nicht in
+diesem Kapitel stehen. Bevorzuge die tragenden Ideen des Kapitels und ihre
+Verbindung zum großen Ganzen des Buchs vor Einzelheiten.
+
+<text kapitel="$chapterTitle">
+$chapter
+</text>
+
+Was er zu diesem Buch schon erklärt hat (ältestes zuerst):
+$history
+''';
+
   /// So sieht ein leerer Verlauf aus – als Satz, nicht als leerer Block, damit
   /// das Modell nicht anfängt, sich etwas dazuzudenken.
   static const String noHistory =

@@ -11,7 +11,10 @@ enum ThreadSource {
   pasted,
 
   /// Von der App geschriebenes Briefing.
-  generated;
+  generated,
+
+  /// Eine importierte EPUB: jedes Kapitel eine Sektion.
+  book;
 
   static ThreadSource fromName(String? name) => ThreadSource.values.firstWhere(
         (s) => s.name == name,
@@ -39,6 +42,7 @@ class Thread {
     List<Attempt>? history,
     this.pending,
     this.upcoming,
+    this.readUpTo,
   })  : sr = sr ?? SrState.fresh(),
         history = history ?? [];
 
@@ -78,11 +82,42 @@ class Thread {
   /// passt ([upcomingQuestion]).
   final UpcomingQuestion? upcoming;
 
+  /// Nur bei Büchern: so viele Kapitel (von vorn) hat der Nutzer gelesen.
+  /// Gefragt wird nur daraus – Regel 2, nie abfragen, was man nicht gesehen
+  /// hat. Null heißt: alles.
+  final int? readUpTo;
+
+  bool get isBook => source == ThreadSource.book;
+
+  /// Die Sektionen, aus denen gefragt werden darf.
+  List<CorpusSection> get readableSections {
+    final upTo = readUpTo;
+    if (upTo == null || upTo >= sections.length) return sections;
+    return sections.sublist(0, upTo.clamp(0, sections.length));
+  }
+
+  /// Der Stoff, aus dem gefragt werden darf, am Stück.
+  String get readableCorpus =>
+      readableSections.map((s) => s.text).join('\n\n');
+
+  /// Der Stoff, auf den sich Nachfragen zu [sectionId] stützen: bei Büchern
+  /// das eine Kapitel, sonst alles Lesbare.
+  String contextFor(String sectionId) {
+    if (sectionId.isNotEmpty) {
+      for (final s in sections) {
+        if (s.id == sectionId) return s.text;
+      }
+    }
+    return readableCorpus;
+  }
+
   /// Die vorausgeladene Frage, falls sie noch zum aktuellen Stand passt.
   UpcomingQuestion? get upcomingQuestion {
     final u = upcoming;
     if (u == null) return null;
-    return u.fits(historyLength: history.length, sectionCount: sections.length)
+    return u.fits(
+            historyLength: history.length,
+            sectionCount: readableSections.length)
         ? u
         : null;
   }
@@ -94,7 +129,8 @@ class Thread {
   /// Ein Briefing wird gespeichert, sobald das erste Wort da ist – der Nutzer
   /// kann zwischendrin rausgehen. Bis der Text fertig ist, ist der Thread
   /// nicht bespielbar.
-  bool get isReady => corpus.trim().isNotEmpty && corpusComplete;
+  bool get isReady =>
+      readableCorpus.trim().isNotEmpty && corpusComplete;
 
   bool isDue({DateTime? today}) => sr.isDue(today: today);
 
@@ -108,6 +144,7 @@ class Thread {
     bool clearPending = false,
     UpcomingQuestion? upcoming,
     bool clearUpcoming = false,
+    int? readUpTo,
   }) =>
       Thread(
         id: id,
@@ -121,6 +158,7 @@ class Thread {
         history: history ?? this.history,
         pending: clearPending ? null : pending ?? this.pending,
         upcoming: clearUpcoming ? null : upcoming ?? this.upcoming,
+        readUpTo: readUpTo ?? this.readUpTo,
       );
 
   Map<String, dynamic> toJson() => {
@@ -135,6 +173,7 @@ class Thread {
         'history': history.map((a) => a.toJson()).toList(),
         if (pending != null) 'pending': pending!.toJson(),
         if (upcoming != null) 'upcoming': upcoming!.toJson(),
+        if (readUpTo != null) 'readUpTo': readUpTo,
       };
 
   factory Thread.fromJson(Map<String, dynamic> json) => Thread(
@@ -155,6 +194,7 @@ class Thread {
             ? null
             : PendingTurn.fromJson(json['pending'] as Map<String, dynamic>),
         upcoming: UpcomingQuestion.fromJson(json['upcoming']),
+        readUpTo: json['readUpTo'] as int?,
       );
 
   /// Ein altes `Topic` einlesen: Corpus und Belege werden zum Startkorpus,

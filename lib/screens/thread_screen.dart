@@ -10,6 +10,7 @@ import '../theme/app_theme.dart';
 import '../widgets/primary_button.dart';
 import '../widgets/source_list.dart';
 import '../widgets/thread_status.dart';
+import 'reading_progress_screen.dart';
 import 'session_screen.dart';
 
 /// Die Übersicht zu einem Thread: was der Stoff ist, was daran schon
@@ -60,6 +61,11 @@ class _ThreadScreenState extends State<ThreadScreen> {
                   const SizedBox(height: 8),
                   Text(_meta(thread), style: AppTheme.caption),
                   const SizedBox(height: 30),
+                  if (thread.isBook) ...[
+                    Text('LESESTAND', style: AppTheme.label),
+                    const SizedBox(height: 12),
+                    _BookProgress(thread: thread),
+                  ] else ...[
                   Text('DER STOFF', style: AppTheme.label),
                   const SizedBox(height: 12),
                   if (_expanded)
@@ -81,6 +87,7 @@ class _ThreadScreenState extends State<ThreadScreen> {
                         ),
                       ),
                     ),
+                  ],
                   const SizedBox(height: 30),
                   Text('BISHER ERKLÄRT', style: AppTheme.label),
                   const SizedBox(height: 12),
@@ -100,7 +107,9 @@ class _ThreadScreenState extends State<ThreadScreen> {
                 label: _buttonLabel(thread),
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute(
-                    builder: (_) => SessionScreen(threadId: thread.id),
+                    builder: (_) => thread.isReady
+                        ? SessionScreen(threadId: thread.id)
+                        : ReadingProgressScreen(threadId: thread.id),
                   ),
                 ),
               ),
@@ -115,10 +124,11 @@ class _ThreadScreenState extends State<ThreadScreen> {
     final status = threadSubline(thread);
     final sections = thread.sections.length;
     if (sections <= 1) return status;
-    return '$status · $sections Sektionen';
+    return '$status · $sections ${thread.isBook ? 'Kapitel' : 'Sektionen'}';
   }
 
   String _buttonLabel(Thread thread) {
+    if (!thread.isReady) return 'Lesestand setzen';
     if (thread.pending != null) return 'Fortsetzen';
     if (thread.blind && thread.history.isEmpty) return 'Blind raten';
     return 'Weiterlernen';
@@ -248,4 +258,47 @@ class _AttemptTile extends StatelessWidget {
   }
 
   String _date(DateTime at) => '${at.day}.${at.month}.${at.year}';
+}
+
+/// Bei Büchern statt des Volltexts: wie weit gelesen ist und was zuletzt
+/// gelesen wurde. Der Volltext eines Buchs gehört nicht in eine Vorschau.
+class _BookProgress extends StatelessWidget {
+  const _BookProgress({required this.thread});
+
+  final Thread thread;
+
+  @override
+  Widget build(BuildContext context) {
+    final read = thread.readableSections.length;
+    final total = thread.sections.length;
+    final last = read == 0 ? null : thread.readableSections.last.title;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('$read von $total Kapiteln gelesen', style: AppTheme.body),
+        if (last != null) ...[
+          const SizedBox(height: 4),
+          Text('Zuletzt: $last', style: AppTheme.caption),
+        ],
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(0, 36),
+            ),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => ReadingProgressScreen(threadId: thread.id),
+              ),
+            ),
+            child: Text(
+              'Weitergelesen? Lesestand ändern',
+              style: AppTheme.body.copyWith(color: AppTheme.thread),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }

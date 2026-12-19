@@ -10,6 +10,7 @@ import '../theme/app_theme.dart';
 /// der Übersicht dieselbe.
 String threadSubline(Thread thread) {
   if (!thread.corpusComplete) return 'Abgerissen – nochmal schreiben';
+  if (thread.isBook && !thread.isReady) return 'Noch nichts gelesen';
   if (!thread.isReady) return 'Noch ohne Stoff';
   if (thread.pending != null) return 'Angefangen – weiter?';
   if (thread.blind && thread.history.isEmpty) {

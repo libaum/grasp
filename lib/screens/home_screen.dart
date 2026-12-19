@@ -9,6 +9,7 @@ import '../widgets/thread_status.dart';
 import 'briefing_screen.dart';
 import 'entry_screen.dart';
 import 'keys_screen.dart';
+import 'reading_progress_screen.dart';
 import 'timing_screen.dart';
 import 'thread_screen.dart';
 
@@ -215,9 +216,11 @@ class _ThreadTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => open
-                ? BriefingScreen.resume(thread)
-                : ThreadScreen(threadId: thread.id),
+            builder: (_) => !open
+                ? ThreadScreen(threadId: thread.id)
+                : thread.isBook
+                    ? ReadingProgressScreen(threadId: thread.id)
+                    : BriefingScreen.resume(thread),
           ),
         ),
         onLongPress: () => confirmDeleteThread(context, thread),

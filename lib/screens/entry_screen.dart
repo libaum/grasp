@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
@@ -10,10 +12,12 @@ import '../models/thread.dart';
 import '../providers/library_provider.dart';
 import '../providers/suggestion_cache.dart';
 import '../services/discovery_service.dart';
+import '../services/epub_importer.dart';
 import '../theme/app_theme.dart';
 import '../widgets/error_block.dart';
 import '../widgets/mode_sheet.dart';
 import 'briefing_screen.dart';
+import 'reading_progress_screen.dart';
 import 'session_screen.dart';
 
 /// Ab hier wird ein Ding aus dem Text: darunter ist es eine Absicht oder eine
@@ -81,6 +85,66 @@ class _EntryScreenState extends State<EntryScreen> {
         builder: (_) => BriefingScreen(input: input, blind: blind),
       ),
     );
+  }
+
+  /// Ein Buch als EPUB: jedes Kapitel wird eine Sektion, danach fragt die
+  /// App, wie weit gelesen ist – gefragt wird nur bis dahin.
+  Future<void> _importEpub() async {
+    if (_preparing) return;
+    final picked = await FilePicker.pickFiles(
+      // Nicht auf .epub filtern: manche Android-Dateiauswahlen kennen den
+      // Typ nicht und zeigen dann gar nichts an.
+      type: FileType.any,
+    );
+    final file = picked.firstOrNull;
+    if (file == null || !mounted) return;
+    if (!file.name.toLowerCase().endsWith('.epub')) {
+      setState(() => _error = 'Das ist keine EPUB-Datei (${file.name}).');
+      return;
+    }
+
+    setState(() {
+      _preparing = true;
+      _error = null;
+    });
+    try {
+      final bytes = await file.readAsBytes();
+      // Ein Buch zu zerlegen dauert einen Moment – nicht im UI-Thread.
+      final book = await compute(EpubImporter.parse, bytes);
+      final id = const Uuid().v4();
+      final now = DateTime.now();
+      final thread = Thread(
+        id: id,
+        title: book.author.isEmpty ? book.title : '${book.title} – ${book.author}',
+        createdAt: now,
+        source: ThreadSource.book,
+        readUpTo: 0,
+        sections: [
+          for (var i = 0; i < book.chapters.length; i++)
+            CorpusSection(
+              id: '$id-k$i',
+              title: book.chapters[i].title,
+              text: book.chapters[i].text,
+              addedAt: now,
+            ),
+        ],
+      );
+      if (!mounted) return;
+      await context.read<LibraryProvider>().addThread(thread);
+      if (!mounted) return;
+      await Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) =>
+              ReadingProgressScreen(threadId: id, afterImport: true),
+        ),
+      );
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _preparing = false;
+      });
+    }
   }
 
   /// Eingefügter Text ist der Corpus. Es gibt nichts vorzusortieren – die
@@ -287,6 +351,22 @@ class _EntryScreenState extends State<EntryScreen> {
           preparing: _preparing,
           enabled: hasInput && !_preparing,
           onSubmit: _submit,
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            style: TextButton.styleFrom(padding: EdgeInsets.zero),
+            onPressed: _preparing ? null : _importEpub,
+            icon: const Icon(
+              Icons.menu_book_outlined,
+              size: 18,
+              color: AppTheme.thread,
+            ),
+            label: Text(
+              'Buch importieren (EPUB)',
+              style: AppTheme.body.copyWith(color: AppTheme.thread),
+            ),
+          ),
         ),
         const SizedBox(height: 34),
         Text('ODER LASS DIR WAS VORSCHLAGEN', style: AppTheme.label),

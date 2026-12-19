@@ -182,6 +182,15 @@ class LibraryProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Bei Büchern: bis zu welchem Kapitel gelesen ist (Anzahl von vorn).
+  Future<void> setReadUpTo(String threadId, int upTo) async {
+    final thread = threadById(threadId);
+    if (thread == null) return;
+    _replace(thread.copyWith(readUpTo: upTo.clamp(0, thread.sections.length)));
+    await _save();
+    notifyListeners();
+  }
+
   /// Titel nachziehen – etwa wenn er für eingefügten Text erst im
   /// Hintergrund geschrieben wird.
   Future<void> renameThread(String threadId, String title) async {

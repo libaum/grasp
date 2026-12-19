@@ -18,6 +18,10 @@ Was daraus wird, entscheidet die Länge, nicht der Nutzer:
 - **lang** = das ist schon der Corpus (Artikel, Kapitel, Notizen) → Titel wird
   automatisch vergeben, es geht direkt in die Session.
 - Darunter, für den Kaltstart ohne eigene Idee: die Kategorien mit Vorschlägen.
+- **Buch importieren (EPUB)**: `EpubImporter` zerlegt entlang des
+  Inhaltsverzeichnisses, jedes Kapitel wird eine `CorpusSection`
+  (`ThreadSource.book`). Danach fragt `reading_progress_screen`, wie weit
+  gelesen ist (`Thread.readUpTo`) – gefragt wird nur daraus.
 
 Vor jedem generierten Thread wählt der Nutzer, wie er ran will: **erst lesen**
 (Rekonstruktion) oder **blind raten** (Productive Failure, Spec 4.3). Blind gilt
@@ -110,6 +114,24 @@ Folgen davon:
 - Der Corpus **wächst**: nimmt der Nutzer am Sessionende ein Zoom-Angebot an
   (rein in einen Teilaspekt, raus in den Kontext), hängt `section_screen` eine
   weitere `CorpusSection` an denselben Thread. Kein neues Thema.
+
+## Bücher: ein Kapitel pro Frage
+
+Ein Buch passt nicht in einen Prompt (`maxCorpusChars` kappt sonst nach den
+ersten 60 000 Zeichen). Bei `ThreadSource.book` steht deshalb pro Frage genau
+ein Kapitel im Prompt, dazu das Inhaltsverzeichnis des Gelesenen
+(`Prompts.nextQuestionBookUser`, `formatOutline`). Welches Kapitel, entscheidet
+`pickFocusSection()` in `lib/services/book_focus.dart` ohne Modellaufruf aus der
+Historie: erst „nochmal“, dann Ungefragtes in Lesereihenfolge, dann
+Wackeliges, sonst das am längsten nicht Gefragte – nie zweimal dasselbe
+hintereinander. `Question.sectionId` / `Attempt.sectionId` halten fest, woher
+eine Frage kam; Nachfragen (`elaborate`) stützen sich auf genau dieses Kapitel
+(`Thread.contextFor`). Zoom-Angebote gibt es bei Büchern nicht – ein Buch hat
+seinen Stoff.
+
+Bekannte Grenze: der Buchtext liegt wie alles andere in `shared_preferences`
+und wird bei jedem Speichern mitgeschrieben. Für ein paar Bücher geht das,
+für eine Bibliothek braucht es eigenen Speicher.
 
 ## Die drei Regeln, die das Produkt ausmachen
 

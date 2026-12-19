@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import '../models/attempt.dart';
+import '../models/corpus_section.dart';
 import '../models/question.dart';
+import 'book_focus.dart';
 import 'gemini_client.dart';
 import 'prompts.dart';
 import 'timing.dart';
@@ -28,6 +30,14 @@ enum FeedbackMode {
 
   /// Der Nutzer hat geraten – erst den Versuch spiegeln, dann auflösen.
   guess,
+}
+
+/// Was die Fragengenerierung von einem Buch braucht: den Titel und die
+/// Kapitel, die schon gelesen sind.
+class BookContext {
+  const BookContext({required this.title, required this.readable});
+  final String title;
+  final List<CorpusSection> readable;
 }
 
 /// Fragen stellen und auf Erklärungen antworten.
@@ -58,7 +68,11 @@ class GeminiService {
     required List<Attempt> history,
     bool blind = false,
     Question? pending,
+    BookContext? book,
   }) async {
+    if (book != null) {
+      return _nextBookQuestion(book, history: history, pending: pending);
+    }
     final trimmed = corpus.length > maxCorpusChars
         ? corpus.substring(0, maxCorpusChars)
         : corpus;
@@ -85,6 +99,46 @@ class GeminiService {
           '${corpus.length > trimmed.length ? ' (gekappt von ${corpus.length})' : ''}',
     );
 
+    return _toQuestion(parsed);
+  }
+
+  /// Ein Buch: genau ein Kapitel im Prompt, gewählt von [pickFocusSection].
+  Future<Question> _nextBookQuestion(
+    BookContext book, {
+    required List<Attempt> history,
+    Question? pending,
+  }) async {
+    final focus = pickFocusSection(
+      book.readable,
+      history,
+      pendingSectionId: pending?.sectionId ?? '',
+    );
+    final chapter = focus.text.length > maxCorpusChars
+        ? focus.text.substring(0, maxCorpusChars)
+        : focus.text;
+
+    final parsed = await Timing.measure(
+      'nextQuestion Buch${pending == null ? '' : ' (vorausgeladen)'}',
+      () => _client.postStructured(
+        systemInstruction: Prompts.nextQuestionSystem,
+        prompt: Prompts.nextQuestionBookUser(
+          bookTitle: book.title,
+          outline: formatOutline(book.readable, history, focus),
+          chapterTitle: focus.title,
+          chapter: chapter,
+          history: formatHistory(history, pending: pending),
+        ),
+        schema: _questionSchema,
+        chain: ModelChain.quality,
+        temperature: 0.9,
+        thinkingBudget: 512,
+      ),
+      detail: (_) => 'Kapitel ${chapter.length} Zeichen',
+    );
+    return _toQuestion(parsed, sectionId: focus.id);
+  }
+
+  Question _toQuestion(Map<String, dynamic> parsed, {String sectionId = ''}) {
     final text = (parsed['question'] as String? ?? '').trim();
     final keyPoints = (parsed['keyPoints'] as List<dynamic>? ?? [])
         .map((k) => (k as String).trim())
@@ -104,6 +158,7 @@ class GeminiService {
       anchor: (parsed['anchor'] as String? ?? '').trim(),
       contested: parsed['contested'] as bool? ?? false,
       focus: (parsed['focus'] as String? ?? '').trim(),
+      sectionId: sectionId,
     );
   }
 
