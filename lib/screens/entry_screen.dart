@@ -33,7 +33,11 @@ const int corpusThreshold = 200;
 ///
 /// Darunter, für den Kaltstart ohne eigene Idee: Kategorien mit Vorschlägen.
 class EntryScreen extends StatefulWidget {
-  const EntryScreen({super.key});
+  const EntryScreen({super.key, this.focusInput = false});
+
+  /// Tastatur sofort auf. Nur wenn der Nutzer auf das Feld der Home-Karte
+  /// getippt hat – wer daneben tippt, will eher die Vorschläge sehen.
+  final bool focusInput;
 
   @override
   State<EntryScreen> createState() => _EntryScreenState();
@@ -334,7 +338,7 @@ class _EntryScreenState extends State<EntryScreen> {
           style: AppTheme.body,
           maxLines: 8,
           minLines: 4,
-          autofocus: true,
+          autofocus: widget.focusInput,
           enabled: !_preparing,
           keyboardType: TextInputType.multiline,
           textCapitalization: TextCapitalization.sentences,

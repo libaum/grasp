@@ -128,9 +128,9 @@ class _EntryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    void open() => Navigator.of(
-          context,
-        ).push(MaterialPageRoute(builder: (_) => const EntryScreen()));
+    void open({bool focus = false}) => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => EntryScreen(focusInput: focus)),
+        );
     return Material(
       color: AppTheme.threadSoft,
       borderRadius: BorderRadius.circular(28),
@@ -150,8 +150,11 @@ class _EntryCard extends StatelessWidget {
               ),
               const SizedBox(height: 22),
               // Sieht aus wie ein Feld, weil es sich so anfühlen soll: hier
-              // tippt man rein. Das echte Feld wartet auf dem nächsten Screen.
-              Container(
+              // tippt man rein. Das echte Feld wartet auf dem nächsten Screen –
+              // nur ein Tipp hierauf öffnet gleich die Tastatur.
+              GestureDetector(
+                onTap: () => open(focus: true),
+                child: Container(
                 height: 52,
                 padding: const EdgeInsets.only(left: 18, right: 6),
                 decoration: BoxDecoration(
@@ -182,6 +185,7 @@ class _EntryCard extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
                 ),
               ),
             ],
