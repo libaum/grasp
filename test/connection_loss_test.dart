@@ -114,4 +114,34 @@ void main() {
     expect(hits, [ModelChain.quality.models[1]],
         reason: 'das gesperrte Modell wird nicht erneut angefragt');
   });
+
+  test('ein abgeschaltetes Modell (404) wird übersprungen', () async {
+    SharedPreferences.setMockInitialValues({'grasp_gemini_key': 'test-key'});
+    final prefs = await SharedPreferences.getInstance();
+    final hits = <String>[];
+    final client = GeminiClient(
+      keys: ApiKeys(prefs),
+      prefs: prefs,
+      client: MockClient((request) async {
+        final model = request.url.pathSegments.last.split(':').first;
+        hits.add(model);
+        if (model == 'gemini-2.5-flash') {
+          return http.Response(
+            '{"error":{"message":"no longer available to new users"}}',
+            404,
+          );
+        }
+        return http.Response(_answer('da'), 200);
+      }),
+    );
+
+    final response =
+        await client.post({'contents': <dynamic>[]}, chain: ModelChain.grounded);
+    expect(GeminiClient.textOf(response), 'da');
+    expect(hits, ['gemini-2.5-flash', 'gemini-2.5-flash-lite']);
+
+    hits.clear();
+    await client.post({'contents': <dynamic>[]}, chain: ModelChain.grounded);
+    expect(hits, ['gemini-2.5-flash-lite'], reason: 'gesperrt, nicht nochmal');
+  });
 }

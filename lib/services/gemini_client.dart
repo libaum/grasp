@@ -56,9 +56,17 @@ class ModelChain {
   /// Briefings brauchen Google-Search-Grounding. Das gibt es auf der freien
   /// Stufe nur in der 2.5-Familie – bei Gemini 3 ist das Such-Kontingent 0,
   /// der Aufruf käme sofort als 429 zurück. Deshalb hier nur zwei Modelle.
+  ///
+  /// Für neue Schlüssel ist 2.5-flash inzwischen abgeschaltet (404). Dann
+  /// geht es auf die 3er-Reihe weiter – ob deren Such-Kontingent reicht,
+  /// sagt die Antwort; ein 429 rutscht ohnehin zum nächsten.
   static const ModelChain grounded = ModelChain([
     'gemini-2.5-flash',
     'gemini-2.5-flash-lite',
+    'gemini-3.5-flash-lite',
+    'gemini-3.6-flash',
+    'gemini-3.5-flash',
+    'gemini-3.1-flash-lite',
   ]);
 }
 
@@ -150,6 +158,18 @@ class GeminiClient {
 
   bool _isBusy(int status) => status == 429 || status == 503;
 
+  /// Das Modell gibt es für diesen Schlüssel nicht (mehr) – Google schaltet
+  /// ältere Modelle für neue Nutzer ab. Kein Grund aufzugeben: nächstes.
+  bool _isGone(int status) => status == 404;
+
+  /// Für eine Woche aus dem Rennen; die Sperre wird gespeichert, damit nicht
+  /// jeder Start wieder dort anklopft.
+  void _sawGone(String model) {
+    _cooldowns[model] =
+        _Cooldown(DateTime.now().add(const Duration(days: 7)), 99);
+    _saveCooldowns();
+  }
+
   void _sawSuccess(String model) {
     if (_cooldowns.remove(model) != null) _saveCooldowns();
   }
@@ -194,6 +214,18 @@ class GeminiClient {
     }
     _cooldowns[model] = _Cooldown(DateTime.now().add(wait), strikes);
     _saveCooldowns();
+  }
+
+  /// Kein Modell der Reihe hat geantwortet. Waren alle abgeschaltet, ist
+  /// das die ehrlichere Meldung als „Kontingent aufgebraucht“.
+  GeminiException _exhausted(ModelChain chain, String? goneMessage) {
+    final now = DateTime.now();
+    final allGone = chain.models.every(
+      (m) => (_cooldowns[m]?.strikes ?? 0) >= 99 &&
+          _cooldowns[m]!.until.isAfter(now),
+    );
+    if (allGone && goneMessage != null) return GeminiException(goneMessage);
+    return _allBusy(chain);
   }
 
   GeminiException _allBusy(ModelChain chain) {
@@ -263,6 +295,7 @@ class GeminiClient {
     ModelChain chain = ModelChain.quality,
   }) async {
     requireKey();
+    String? goneMessage;
     for (final model in _ordered(chain)) {
       final watch = Stopwatch()..start();
       final res = await _connected(
@@ -280,12 +313,17 @@ class GeminiClient {
         _sawSuccess(model);
         return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
       }
+      if (_isGone(res.statusCode)) {
+        goneMessage = errorMessage(res.statusCode, res.body);
+        _sawGone(model);
+        continue;
+      }
       if (!_isBusy(res.statusCode)) {
         throw GeminiException(errorMessage(res.statusCode, res.body));
       }
       _sawBusy(model, res);
     }
-    throw _allBusy(chain);
+    throw _exhausted(chain, goneMessage);
   }
 
   /// Wie [post], aber die Antwort ist als JSON-Schema erzwungen und wird
@@ -339,6 +377,7 @@ class GeminiClient {
   }) async* {
     requireKey();
     http.StreamedResponse? open;
+    String? goneMessage;
     for (final model in _ordered(chain)) {
       // Der Request wird im Closure gebaut: ein abgeschickter ist
       // finalisiert und lässt sich kein zweites Mal senden.
@@ -365,12 +404,17 @@ class GeminiClient {
         break;
       }
       final err = await res.stream.bytesToString();
+      if (_isGone(res.statusCode)) {
+        goneMessage = errorMessage(res.statusCode, err);
+        _sawGone(model);
+        continue;
+      }
       if (!_isBusy(res.statusCode)) {
         throw GeminiException(errorMessage(res.statusCode, err));
       }
       _sawBusy(model, res);
     }
-    if (open == null) throw _allBusy(chain);
+    if (open == null) throw _exhausted(chain, goneMessage);
 
     // Reißt die Verbindung mitten im Text, wird nicht neu angefragt: das
     // Modell finge von vorne an und der Empfänger hätte den Anfang doppelt.
