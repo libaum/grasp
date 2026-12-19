@@ -9,6 +9,7 @@ import 'services/api_keys.dart';
 import 'services/discovery_service.dart';
 import 'services/gemini_client.dart';
 import 'services/gemini_service.dart';
+import 'services/question_prefetcher.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
@@ -17,14 +18,20 @@ Future<void> main() async {
   final keys = ApiKeys(prefs);
   // Ein HTTP-Client für alle Gemini-Aufrufe.
   final gemini = GeminiClient(keys: keys, prefs: prefs);
+  final library = LibraryProvider(prefs);
+  final questions = GeminiService(client: gemini);
 
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: keys),
-        ChangeNotifierProvider(create: (_) => LibraryProvider(prefs)),
+        ChangeNotifierProvider.value(value: library),
         ChangeNotifierProvider(create: (_) => SuggestionCache(prefs)),
-        Provider(create: (_) => GeminiService(client: gemini)),
+        Provider.value(value: questions),
+        Provider(
+          create: (_) =>
+              QuestionPrefetcher(library: library, gemini: questions),
+        ),
         Provider(create: (_) => DiscoveryService(client: gemini)),
       ],
       child: const GraspApp(),

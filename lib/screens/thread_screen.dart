@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -6,6 +8,7 @@ import '../models/corpus_section.dart';
 import '../models/rating.dart';
 import '../models/thread.dart';
 import '../providers/library_provider.dart';
+import '../services/question_prefetcher.dart';
 import '../theme/app_theme.dart';
 import '../widgets/primary_button.dart';
 import '../widgets/source_list.dart';
@@ -31,6 +34,14 @@ class _ThreadScreenState extends State<ThreadScreen> {
 
   /// So viel vom Stoff steht ohne Aufklappen da.
   static const int previewChars = 600;
+
+  @override
+  void initState() {
+    super.initState();
+    // Wer die Übersicht öffnet, will meist gleich weiterlernen. Die Frage
+    // wird schon geholt, während er draufschaut.
+    unawaited(context.read<QuestionPrefetcher?>()?.prefetch(widget.threadId));
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -11,6 +11,7 @@ import '../services/api_keys.dart';
 import '../services/deepgram_stt_service.dart';
 import '../services/discovery_service.dart';
 import '../services/gemini_service.dart';
+import '../services/question_prefetcher.dart';
 import '../theme/app_theme.dart';
 import '../widgets/error_block.dart';
 import '../widgets/feedback_card.dart';
@@ -38,6 +39,7 @@ class SessionScreen extends StatelessWidget {
         stt: DeepgramSttService(apiKey: context.read<ApiKeys>().deepgram),
         gemini: context.read<GeminiService>(),
         discovery: context.read<DiscoveryService>(),
+        prefetcher: context.read<QuestionPrefetcher?>(),
       ),
       child: _SessionView(threadId: threadId),
     );

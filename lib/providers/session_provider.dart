@@ -11,6 +11,7 @@ import '../models/thread.dart';
 import '../models/upcoming_question.dart';
 import '../services/discovery_service.dart';
 import '../services/gemini_service.dart';
+import '../services/question_prefetcher.dart';
 import '../services/scheduler.dart';
 import '../services/stt_service.dart';
 import 'library_provider.dart';
@@ -53,6 +54,7 @@ class SessionProvider extends ChangeNotifier {
     required SttService stt,
     required GeminiService gemini,
     DiscoveryService? discovery,
+    QuestionPrefetcher? prefetcher,
   })  : _threadId = thread.id,
         _blind = thread.blind,
         _srAtStart = thread.sr,
@@ -63,7 +65,9 @@ class SessionProvider extends ChangeNotifier {
         // ignore: prefer_initializing_formals
         _gemini = gemini,
         // ignore: prefer_initializing_formals
-        _discovery = discovery {
+        _discovery = discovery,
+        // ignore: prefer_initializing_formals
+        _prefetcher = prefetcher {
     _sttSub = _stt.updates.listen(
       (update) {
         _liveText = update.text;
@@ -112,6 +116,7 @@ class SessionProvider extends ChangeNotifier {
   final SttService _stt;
   final GeminiService _gemini;
   final DiscoveryService? _discovery;
+  final QuestionPrefetcher? _prefetcher;
 
   SessionPhase _phase = SessionPhase.generating;
 
@@ -258,9 +263,20 @@ class SessionProvider extends ChangeNotifier {
 
     _resetTurn();
 
-    // Am Ende der letzten Session schon geholt? Dann steht sie sofort.
-    final upcoming = current.upcomingQuestion;
-    if (upcoming != null && !isGuessing) {
+    // Wird die Frage gerade schon vorausgeladen (Briefing fertig, Übersicht
+    // offen …)? Dann auf diesen Abruf warten, statt einen zweiten zu schicken.
+    final running = _prefetcher?.inFlight(_threadId);
+    if (running != null) {
+      _question = null;
+      _phase = SessionPhase.generating;
+      notifyListeners();
+      await running;
+    }
+    final latest = thread ?? current;
+
+    // Schon vorausgeladen? Dann steht sie sofort.
+    final upcoming = latest.upcomingQuestion;
+    if (upcoming != null && upcoming.blind == isGuessing) {
       _question = upcoming.question;
       _phase = SessionPhase.asking;
       unawaited(_library.setUpcoming(_threadId, null));
@@ -586,6 +602,11 @@ class SessionProvider extends ChangeNotifier {
   /// ist komplett, und beim nächsten Öffnen soll kein Spinner stehen. Sie
   /// liegt am Thread, nicht hier: die Session ist bis dahin längst zu.
   Future<void> _prefetchUpcoming() async {
+    final prefetcher = _prefetcher;
+    if (prefetcher != null) {
+      await prefetcher.prefetch(_threadId);
+      return;
+    }
     final t = thread;
     if (t == null || t.upcomingQuestion != null) return;
     try {

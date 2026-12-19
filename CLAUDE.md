@@ -98,6 +98,15 @@ Drei Ausnahmen, die keinen Pool ergeben:
   (`UpcomingQuestion`) abgelegt. Sie gilt nur, solange Historie und Sektionen
   seitdem gleich geblieben sind (`Thread.upcomingQuestion`), und wird beim
   Öffnen verbraucht – auch das ist eine Frage, kein Vorrat.
+- **Vorausladen, wo der nächste Schritt absehbar ist:**
+  `QuestionPrefetcher` (`lib/services/question_prefetcher.dart`) holt die
+  erste Frage als `Thread.upcoming`, sobald das Briefing fertig ist (während
+  gelesen wird), nach einem angehängten Zoom-Stück, nach gesetztem Lesestand,
+  nach eingefügtem Text und beim Öffnen der Thread-Übersicht. Pro Thread läuft
+  höchstens ein Abruf; startet die Session währenddessen, wartet sie darauf
+  (`inFlight`) statt einen zweiten zu schicken. Eine für den Rate-Modus
+  gezogene Frage (`UpcomingQuestion.blind`) passt nur zu einer ratenden
+  Session.
 - **Der angefangene Zug bleibt liegen.** `Thread.pending` (`PendingTurn`)
   hält Frage, Transkript, Rückmeldung, Vertiefungen und den Sessionstand.
   Wer die Session mittendrin zumacht, kommt ohne einen Aufruf genau dahin

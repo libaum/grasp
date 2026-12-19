@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../models/corpus_section.dart';
 import '../models/source_ref.dart';
 import '../providers/library_provider.dart';
+import '../services/question_prefetcher.dart';
 import '../services/discovery_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/error_block.dart';
@@ -112,6 +113,10 @@ class _SectionScreenState extends State<SectionScreen> {
             direction: widget.direction,
           ),
         );
+    // Mit dem neuen Stück gilt eine alte vorausgeladene Frage nicht mehr –
+    // die nächste wird geholt, während das Stück gelesen wird.
+    if (!mounted) return;
+    unawaited(context.read<QuestionPrefetcher?>()?.prefetch(widget.threadId));
   }
 
   void _backToSession() {

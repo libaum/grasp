@@ -8,6 +8,7 @@ import '../models/corpus_section.dart';
 import '../models/source_ref.dart';
 import '../models/thread.dart';
 import '../providers/library_provider.dart';
+import '../services/question_prefetcher.dart';
 import '../services/discovery_service.dart';
 import '../services/gemini_client.dart' show GeminiException;
 import '../theme/app_theme.dart';
@@ -119,6 +120,7 @@ class _BriefingScreenState extends State<BriefingScreen>
       _error = 'Das Briefing ist beim letzten Mal abgerissen.';
       return;
     }
+    unawaited(context.read<QuestionPrefetcher?>()?.prefetch(thread.id));
     // Blind heißt: nicht lesen. Also gleich weiter in die Session.
     if (widget.blind) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _startSession());
@@ -186,6 +188,12 @@ class _BriefingScreenState extends State<BriefingScreen>
         });
         await _persist(complete: true);
         if (!mounted) return;
+        // Die erste Frage schon jetzt holen – während gelesen wird, ist sie
+        // fertig. Im Blind-Modus wartet die Session auf genau diesen Abruf.
+        final id = _threadId;
+        if (id != null) {
+          unawaited(context.read<QuestionPrefetcher?>()?.prefetch(id));
+        }
         // Blind heißt: nicht lesen. Also gleich weiter in die Session.
         if (widget.blind) _startSession();
       },

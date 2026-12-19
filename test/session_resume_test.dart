@@ -14,6 +14,7 @@ import 'package:grasp/providers/session_provider.dart';
 import 'package:grasp/services/api_keys.dart';
 import 'package:grasp/services/gemini_client.dart';
 import 'package:grasp/services/gemini_service.dart';
+import 'package:grasp/services/question_prefetcher.dart';
 import 'package:grasp/services/stt_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -266,6 +267,28 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(env.library.threads.single.upcoming, isNull, reason: 'verbraucht');
     second.dispose();
+  });
+
+  test('läuft der Vorauslader schon, wartet die Session auf ihn', () async {
+    final env = await _setup(_thread());
+    final prefetcher =
+        QuestionPrefetcher(library: env.library, gemini: env.gemini);
+    // Briefing fertig, der Nutzer liest – die Frage wird schon geholt.
+    final running = prefetcher.prefetch('t1');
+    final session = SessionProvider(
+      thread: env.library.threads.single,
+      library: env.library,
+      stt: _FakeStt(),
+      gemini: env.gemini,
+      prefetcher: prefetcher,
+    );
+    await running;
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+
+    expect(session.phase, SessionPhase.asking);
+    expect(session.question?.text, 'Frage 1');
+    expect(env.urls, hasLength(1), reason: 'kein zweiter Abruf');
+    session.dispose();
   });
 
   test('eine vorausgeladene Frage verfällt, wenn sich der Stand ändert', () {

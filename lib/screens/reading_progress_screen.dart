@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/library_provider.dart';
+import '../services/question_prefetcher.dart';
 import '../theme/app_theme.dart';
 import '../widgets/primary_button.dart';
 import 'session_screen.dart';
@@ -39,6 +42,9 @@ class _ReadingProgressScreenState extends State<ReadingProgressScreen> {
     final library = context.read<LibraryProvider>();
     await library.setReadUpTo(widget.threadId, _upTo ?? 0);
     if (!mounted) return;
+    // Mit dem neuen Lesestand die erste Frage schon holen; die Session
+    // wartet auf diesen Abruf, statt einen zweiten zu starten.
+    unawaited(context.read<QuestionPrefetcher?>()?.prefetch(widget.threadId));
     if (widget.afterImport) {
       await Navigator.of(context).pushReplacement(
         MaterialPageRoute(

@@ -13,6 +13,7 @@ import '../providers/library_provider.dart';
 import '../providers/suggestion_cache.dart';
 import '../services/discovery_service.dart';
 import '../services/epub_importer.dart';
+import '../services/question_prefetcher.dart';
 import '../theme/app_theme.dart';
 import '../widgets/error_block.dart';
 import '../widgets/mode_sheet.dart';
@@ -178,6 +179,7 @@ class _EntryScreenState extends State<EntryScreen> {
       final discovery = context.read<DiscoveryService>();
       await library.addThread(thread);
       if (!mounted) return;
+      unawaited(context.read<QuestionPrefetcher?>()?.prefetch(id));
 
       unawaited(
         discovery
