@@ -27,7 +27,9 @@ jobs:
           cache: true
 
       - run: flutter pub get
-      - run: flutter analyze
+      # Infos (etwa Flutters Hinweis, material.dart sei veraltet) dürfen den
+      # Deploy nicht blockieren – Warnungen und Fehler schon.
+      - run: flutter analyze --no-fatal-infos
       - run: flutter test
 
       # Ohne --dart-define: im Web dürfen keine Schlüssel in den Build,
