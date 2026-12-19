@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 /// Alle Farben, Abstände und Textstile der App. Nie Inline-Farben in Widgets
 /// benutzen.
 ///
-/// Hell und ruhig: warmes Papier als Grund, weiße Karten, eine weiche
-/// Lavendel-Tinte als Akzent und Pastelltöne nur als Flächen – nie als
+/// Hell und ruhig: warmes Papier als Grund, weiße Karten, ein gedecktes
+/// Taubenblau als Akzent und Pastelltöne nur als Flächen – nie als
 /// Schriftfarbe, dafür sind sie zu blass.
 class AppTheme {
   // ── Grund ────────────────────────────────────────────────────────────────
@@ -30,10 +30,10 @@ class AppTheme {
 
   // ── Akzente ──────────────────────────────────────────────────────────────
   /// Akzent für den „Faden" – Hauptaktion, das Mikrofon, Links.
-  static const Color thread = Color(0xFF6A62C4);
+  static const Color thread = Color(0xFF41709E);
 
   /// Dieselbe Farbe als Fläche: getönte Buttons, Auswahl, Chips.
-  static const Color threadSoft = Color(0xFFECEAFB);
+  static const Color threadSoft = Color(0xFFE6EEF6);
 
   /// Die Lücke („ein Faden fehlte noch"): Pfirsich. Warm, nicht alarmierend.
   static const Color gap = Color(0xFFB4643D);
@@ -51,7 +51,7 @@ class AppTheme {
   static const List<Color> pastels = [
     Color(0xFFFCE9DF), // Pfirsich
     Color(0xFFE5F0FA), // Himmel
-    Color(0xFFECE8FA), // Lavendel
+    Color(0xFFEEF3DF), // Pistazie
     Color(0xFFE6F2EA), // Salbei
     Color(0xFFFAF1D9), // Butter
     Color(0xFFF9E6EE), // Rosé

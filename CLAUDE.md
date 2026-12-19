@@ -233,7 +233,7 @@ verwässert, baut eine andere App:
   Briefing, sonst hätte man beim Blind-Modus schon gelesen.
 - **`lib/theme/app_theme.dart`** — alle Farben, Maße und Textstile. Keine
   Inline-Farben in Widgets. Hell und ruhig: warmes Papier (`bg`), weiße
-  Karten (`card()`), Lavendel-Tinte als Akzent (`thread`/`threadSoft`),
+  Karten (`card()`), gedecktes Taubenblau als Akzent (`thread`/`threadSoft`),
   Salbei für „das saß" (`confirm`), Pfirsich für die Lücke (`gap`),
   Pastellflächen (`pastel(i)`) nur als Hintergrund, nie als Schrift.
 - **`lib/widgets/primary_button.dart`** — das Button-System:
